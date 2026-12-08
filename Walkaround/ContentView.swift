@@ -4,6 +4,7 @@ struct ContentView: View {
     @State private var model = AppModel()
     @State private var recenterRequest = 0
     @State private var showsProgress = false
+    @State private var showsSettings = false
 
     private var tracker: LocationTracker { model.tracker }
 
@@ -47,32 +48,35 @@ struct ContentView: View {
                     .controlSize(.large)
                     .disabled(tracker.isDenied)
 
-                    Button {
+                    MapButton(systemImage: "location.fill",
+                              accessibilityLabel: "Center on my location") {
                         recenterRequest += 1
-                    } label: {
-                        Image(systemName: "location.fill")
                     }
-                    .buttonStyle(.bordered)
-                    .controlSize(.large)
-                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
-                    .accessibilityLabel("Center on my location")
 
-                    Button {
+                    MapButton(systemImage: "chart.bar.fill",
+                              accessibilityLabel: "Your progress") {
                         showsProgress = true
-                    } label: {
-                        Image(systemName: "chart.bar.fill")
                     }
-                    .buttonStyle(.bordered)
-                    .controlSize(.large)
-                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
-                    .accessibilityLabel("Progress and settings")
                 }
             }
             .padding()
+            // The map style is always light, so controls drawn over it
+            // stay light too. Sheets still follow the system appearance.
+            .environment(\.colorScheme, .light)
+        }
+        .overlay(alignment: .topLeading) {
+            MapButton(systemImage: "gearshape.fill", accessibilityLabel: "Settings") {
+                showsSettings = true
+            }
+            .padding(.leading)
+            .environment(\.colorScheme, .light)
         }
         .onAppear { tracker.requestPermission() }
         .sheet(isPresented: $showsProgress) {
             ProgressScreen(model: model)
+        }
+        .sheet(isPresented: $showsSettings) {
+            SettingsScreen(model: model)
         }
         .alert("Something went wrong",
                isPresented: Binding(get: { model.errorMessage != nil },
