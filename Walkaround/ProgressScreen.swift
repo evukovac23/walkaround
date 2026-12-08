@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Statistics about walked streets, plus privacy info and data deletion.
 struct ProgressScreen: View {
-    let model: AppModel
+    @Bindable var model: AppModel
 
     @Environment(\.dismiss) private var dismiss
     @State private var summary: ProgressSummary?
@@ -17,6 +17,7 @@ struct ProgressScreen: View {
                     overview(summary)
                     streetList(summary)
                 }
+                travelModeSection
                 privacySection
                 dataSection
             }
@@ -95,6 +96,21 @@ struct ProgressScreen: View {
                     ProgressView(value: street.fraction)
                 }
             }
+        }
+    }
+
+    private var travelModeSection: some View {
+        Section {
+            Toggle(isOn: $model.countsCycling) {
+                Label("Cycling", systemImage: "bicycle")
+            }
+            Toggle(isOn: $model.countsDriving) {
+                Label("Driving", systemImage: "car.fill")
+            }
+        } header: {
+            Text("Also count streets when")
+        } footer: {
+            Text("Walking and running always count. Your iPhone's motion sensors and speed tell walking, cycling and driving apart; buses and trams count as driving. Changes apply from now on.")
         }
     }
 

@@ -23,6 +23,13 @@ struct ContentView: View {
                     StatusChip(text: "Could not download streets. Trying again soon – your walk is still recorded.")
                 }
 
+                if tracker.isTracking, let mode = model.currentMode, !model.counts(mode) {
+                    StatusChip(text: mode == .cycling
+                               ? "Cycling – streets are not counted"
+                               : "Driving – streets are not counted",
+                               systemImage: mode == .cycling ? "bicycle" : "car.fill")
+                }
+
                 if tracker.isDenied {
                     StatusChip(text: "Location access is off. Enable it in Settings to track walks.")
                 }
@@ -80,11 +87,15 @@ struct ContentView: View {
 private struct StatusChip: View {
     let text: String
     var showsProgress = false
+    var systemImage: String?
 
     var body: some View {
         HStack(spacing: 8) {
             if showsProgress {
                 ProgressView()
+            }
+            if let systemImage {
+                Image(systemName: systemImage)
             }
             Text(text)
                 .font(.footnote)
