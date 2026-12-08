@@ -46,7 +46,7 @@ Aplikacija koristi **OpenStreetMap** podatke umjesto Google Maps:
 
 ### Hodanje, bicikl i auto
 
-Aplikacija za svaku GPS poziciju procijeni kako se krećeš: senzori pokreta (Core Motion) kažu hodaš li, voziš li bicikl ili si u autu, a brzina to potvrđuje (iznad ~43 km/h je uvijek vožnja). Ako senzori nisu sigurni, odlučuje sama brzina. Hodanje i trčanje uvijek se broje, a bicikl i auto imaju svaki svoj prekidač u statistici (*Also count streets when*). Podaci o pokretu čitaju se samo na uređaju i nikamo se ne šalju.
+Aplikacija za svaku GPS poziciju procijeni kako se krećeš: senzori pokreta (Core Motion) kažu hodaš li, voziš li bicikl ili si u autu, a brzina to potvrđuje (iznad ~43 km/h je uvijek vožnja). Ako senzori nisu sigurni, odlučuje sama brzina. Hodanje i trčanje uvijek se broje, a bicikl i auto imaju svaki svoj prekidač u postavkama (*Also count streets when*). Podaci o pokretu čitaju se samo na uređaju i nikamo se ne šalju.
 
 ## Platforma
 
@@ -70,7 +70,8 @@ Struktura koda:
 Walkaround/
   WalkaroundApp.swift, ContentView.swift   početni ekran s kartom
   AppModel.swift                           povezuje lokaciju, ulice i napredak
-  ProgressScreen.swift                     statistika, privatnost, brisanje podataka
+  ProgressScreen.swift                     statistika po ulicama
+  SettingsScreen.swift                     postavke, privatnost, brisanje podataka
   Location/LocationTracker.swift           Core Location
   Location/TravelMode.swift                hodanje, bicikl ili auto (Core Motion + brzina)
   Map/MapView.swift                        MapLibre karta i slojevi ulica

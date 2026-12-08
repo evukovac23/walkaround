@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Statistics about walked streets, plus privacy info and data deletion.
+/// Statistics about walked streets.
 struct ProgressScreen: View {
     let model: AppModel
 
@@ -11,8 +11,6 @@ struct ProgressScreen: View {
 
     /// Streets shown before the list is expanded.
     static let previewCount = 5
-    @State private var confirmDeleteProgress = false
-    @State private var confirmDeleteAll = false
 
     var body: some View {
         NavigationStack {
@@ -21,8 +19,6 @@ struct ProgressScreen: View {
                     overview(summary)
                     streetList(summary)
                 }
-                privacySection
-                dataSection
             }
             .navigationTitle("Your city")
             .searchable(text: $search, prompt: "Find a street")
@@ -32,24 +28,6 @@ struct ProgressScreen: View {
                 }
             }
             .onAppear { summary = model.progressSummary() }
-            .confirmationDialog("Delete walked streets?", isPresented: $confirmDeleteProgress,
-                                titleVisibility: .visible) {
-                Button("Delete walked streets", role: .destructive) {
-                    model.deleteProgress()
-                    summary = model.progressSummary()
-                }
-            } message: {
-                Text("All streets will be empty again. Downloaded streets are kept. This cannot be undone.")
-            }
-            .confirmationDialog("Delete all data?", isPresented: $confirmDeleteAll,
-                                titleVisibility: .visible) {
-                Button("Delete all data", role: .destructive) {
-                    model.deleteAllData()
-                    summary = model.progressSummary()
-                }
-            } message: {
-                Text("Your walked streets and all downloaded streets will be removed from this iPhone. This cannot be undone.")
-            }
         }
     }
 
@@ -117,26 +95,6 @@ struct ProgressScreen: View {
             if isCollapsed {
                 Text("Closest to completion first. Completed streets are at the end of the list.")
             }
-        }
-    }
-
-    private var privacySection: some View {
-        Section("Privacy") {
-            Label("No account, no login, no analytics.", systemImage: "person.crop.circle.badge.xmark")
-            Label("Your walks are stored only on this iPhone. The GPS track itself is never saved, only which parts of streets you walked and the day each street was completed.",
-                  systemImage: "iphone")
-            Label("Streets are read from the same OpenFreeMap map tiles that draw the map. No other service is contacted.",
-                  systemImage: "map")
-            Link(destination: URL(string: "https://www.openstreetmap.org/copyright")!) {
-                Label("Map data © OpenStreetMap contributors", systemImage: "info.circle")
-            }
-        }
-    }
-
-    private var dataSection: some View {
-        Section("Your data") {
-            Button("Delete walked streets", role: .destructive) { confirmDeleteProgress = true }
-            Button("Delete all data", role: .destructive) { confirmDeleteAll = true }
         }
     }
 
