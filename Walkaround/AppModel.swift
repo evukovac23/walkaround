@@ -12,6 +12,10 @@ final class AppModel {
     /// At most this many tiles are downloaded in one go to fill in the
     /// neighbourhoods being walked; the rest follow next time.
     static let maxCoverageTiles = 80
+    /// Only fixes at least this precise (meters) mark streets as walked.
+    /// Indoors the phone falls back to Wi-Fi and cell positioning, which
+    /// is rarely better than this and wanders toward nearby streets.
+    static let maxMatchingAccuracy = 20.0
     /// Failed downloads (e.g. no network) are retried with exponential
     /// backoff: 15 s, 30 s, 1 min, … up to 5 min.
     static func retryDelay(afterFailures failures: Int) -> TimeInterval {
@@ -64,6 +68,15 @@ final class AppModel {
         let coordinate: Coordinate
         let time: Date
         let mode: TravelMode
+        /// Precise enough, and from satellites, to mark streets as walked.
+        let isPrecise: Bool
+    }
+
+    /// Satellite fixes come with a speed; Wi-Fi and cell positions, which
+    /// are what the phone uses indoors, have none (-1).
+    private static func isPrecise(_ location: CLLocation) -> Bool {
+        location.horizontalAccuracy >= 0 && location.horizontalAccuracy <= maxMatchingAccuracy
+            && location.speed >= 0
     }
 
     init() {
@@ -134,7 +147,8 @@ final class AppModel {
                     activity: TravelMode.activity(at: location.timestamp, in: activities)
                 )
                 let point = WalkPoint(coordinate: Coordinate(location.coordinate),
-                                      time: location.timestamp, mode: mode)
+                                      time: location.timestamp, mode: mode,
+                                      isPrecise: Self.isPrecise(location))
                 currentWalk.append(point)
                 walked.formUnion(match(point))
                 currentMode = mode
@@ -145,12 +159,12 @@ final class AppModel {
     }
 
     private func match(_ point: WalkPoint) -> Set<Int> {
-        guard counts(point.mode) else {
+        guard counts(point.mode), point.isPrecise else {
             // Do not join the next counted fix to one before this stretch.
             matcher.resetTrack()
             return []
         }
-        return matcher.match(point.coordinate, at: point.time)
+        return matcher.match(point.coordinate, at: point.time, maxSpeed: point.mode.maxPlausibleSpeed)
     }
 
     /// Saves newly walked chunks and refreshes the walked lines.

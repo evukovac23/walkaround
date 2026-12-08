@@ -49,6 +49,10 @@ final class StreetMatcher {
     static let maxHeadingDifference = 50.0
     /// Moves shorter than this (meters) are too noisy to give a direction.
     static let minHeadingDistance = 5.0
+    /// Both ends of a move must be this close (meters) to a street for
+    /// the move to count on it, so a fix wandering off a building toward
+    /// the street does not fill it in.
+    static let maxStartDistance = 20.0
 
     private struct Cell: Hashable {
         let x: Int
@@ -106,15 +110,20 @@ final class StreetMatcher {
     }
 
     /// Returns the indices of all chunks walked by moving to `coordinate`.
-    func match(_ coordinate: Coordinate, at time: Date) -> Set<Int> {
+    /// - Parameter maxSpeed: a faster move from the previous fix (m/s) is
+    ///   taken as a GPS jump: nothing along it counts.
+    func match(_ coordinate: Coordinate, at time: Date, maxSpeed: Double = .infinity) -> Set<Int> {
         var samples = [coordinate]
         var heading: (x: Double, y: Double)?
+        var streetsNearStart = Set<Int64>()
         if let previous {
             let gap = Geo.distance(previous.coordinate, coordinate)
             let duration = time.timeIntervalSince(previous.time)
-            if gap <= Self.maxGapDistance, duration >= 0, duration <= Self.maxGapDuration {
+            let isJump = gap > maxSpeed * max(duration, 1)
+            if !isJump, gap <= Self.maxGapDistance, duration >= 0, duration <= Self.maxGapDuration {
                 if gap >= Self.minHeadingDistance {
                     heading = Self.vector(from: previous.coordinate, to: coordinate)
+                    streetsNearStart = streets(near: previous.coordinate, within: Self.maxStartDistance)
                 }
                 if gap > Self.sampleSpacing {
                     let steps = Int(gap / Self.sampleSpacing)
@@ -134,7 +143,8 @@ final class StreetMatcher {
         for sample in samples {
             for i in grid[Self.cell(for: sample)] ?? [] {
                 let chunk = chunks[i]
-                guard Geo.distance(from: sample, toSegment: chunk.start, chunk.end) <= Self.matchDistance
+                guard streetsNearStart.contains(chunk.streetID),
+                      Geo.distance(from: sample, toSegment: chunk.start, chunk.end) <= Self.matchDistance
                 else { continue }
                 let direction = Self.vector(from: chunk.start, to: chunk.end)
                 let dot = heading.x * direction.x + heading.y * direction.y
@@ -146,6 +156,19 @@ final class StreetMatcher {
             }
         }
         return walked
+    }
+
+    /// Ids of the streets with a chunk within `distance` meters of `point`.
+    private func streets(near point: Coordinate, within distance: Double) -> Set<Int64> {
+        var result = Set<Int64>()
+        for i in grid[Self.cell(for: point)] ?? [] {
+            let chunk = chunks[i]
+            if !result.contains(chunk.streetID),
+               Geo.distance(from: point, toSegment: chunk.start, chunk.end) <= distance {
+                result.insert(chunk.streetID)
+            }
+        }
+        return result
     }
 
     /// Joins consecutive walked chunks of each street into polylines for drawing.

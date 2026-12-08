@@ -19,6 +19,15 @@ enum TravelMode: String, Codable, CaseIterable {
     /// On-foot readings above this speed (about 22 km/h) are not trusted.
     static let maxRunningSpeed = 6.0
 
+    /// Faster moves between two fixes (m/s) are GPS jumps, not travel.
+    var maxPlausibleSpeed: Double {
+        switch self {
+        case .walking: Self.maxRunningSpeed
+        case .cycling: 15
+        case .driving: 50
+        }
+    }
+
     /// What the phone's motion coprocessor reported, reduced to what the
     /// app needs. Kept free of CoreMotion so the rules can be tested.
     struct Activity: Equatable {

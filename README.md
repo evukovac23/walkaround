@@ -42,6 +42,7 @@ Aplikacija koristi **OpenStreetMap** podatke umjesto Google Maps:
 1. Kad pokreneš šetnju, aplikacija preuzme vektorske tileove (zoom 14) oko tebe s OpenFreeMapa, iz njih pročita imenovane ulice (sloj `transportation_name`) i spremi ih na uređaj.
 2. Svaka ulica podijeli se na komadiće od najviše 20 m.
 3. Komadić se označi prijeđenim kad ti GPS pozicija priđe na 20 m ili manje i kad se krećeš u smjeru ulice (da se poprečne ulice ne popune na raskrižjima).
+   Broje se samo satelitske pozicije točne na 20 m ili bolje. Unutra mobitel lokaciju procjenjuje preko Wi-Fi-ja i mreže, a ta procjena luta prema obližnjim ulicama, pa se ne broji. Ne broje se ni skokovi brži od trčanja ni pomaci koji ne počinju uz istu ulicu.
 4. Napredak se sprema kao mreža ćelija od ~5 m ispod prijeđenih ulica, pa ostaje točan i kad se podaci karte osvježe.
 5. Prijeđeni dijelovi crtaju se na karti bojom, a statistika pokazuje koliko si prošao po ulici i ukupno.
 
