@@ -28,6 +28,9 @@ struct MapView: UIViewRepresentable {
         mapView.userTrackingMode = .follow
         mapView.zoomLevel = 15
         mapView.compassViewPosition = .topLeft
+        // Keep the MapLibre logo and the attribution button above the walk buttons.
+        mapView.logoViewMargins = CGPoint(x: 16, y: 84)
+        mapView.attributionButtonMargins = CGPoint(x: 16, y: 84)
         context.coordinator.lastRecenterRequest = recenterRequest
         return mapView
     }
@@ -44,6 +47,7 @@ struct MapView: UIViewRepresentable {
 
     final class Coordinator: NSObject, MLNMapViewDelegate {
         var lastRecenterRequest = 0
+        private var hasCenteredOnUser = false
 
         private var streets: [Street] = []
         private var streetsVersion = -1
@@ -65,6 +69,17 @@ struct MapView: UIViewRepresentable {
             walkedLines = lines
             walkedVersion = version
             walkedSource?.shape = MapShapes.polylines(lines)
+        }
+
+        /// Follow mode set before the first fix can be dropped, leaving the
+        /// map at 0,0. Center once when the first position arrives.
+        func mapView(_ mapView: MLNMapView, didUpdate userLocation: MLNUserLocation?) {
+            guard !hasCenteredOnUser, let coordinate = userLocation?.location?.coordinate,
+                  CLLocationCoordinate2DIsValid(coordinate)
+            else { return }
+            hasCenteredOnUser = true
+            mapView.setCenter(coordinate, zoomLevel: 15, animated: false)
+            mapView.userTrackingMode = .follow
         }
 
         func mapView(_ mapView: MLNMapView, didFinishLoading style: MLNStyle) {
@@ -116,10 +131,11 @@ enum MapShapes {
             15: NSNumber(value: 4 * scale),
             18: NSNumber(value: 12 * scale),
         ]
-        return NSExpression(
-            format: "mgl_interpolate:withCurveType:parameters:stops:($zoomLevel, 'linear', nil, %@)",
-            stops
-        )
+        // Built with MapLibre's API: iOS forbids custom functions in NSExpression format strings.
+        return NSExpression(forMLNInterpolating: .zoomLevelVariable,
+                            curveType: .linear,
+                            parameters: nil,
+                            stops: NSExpression(forConstantValue: stops))
     }
 
     /// Adds `layer` under the first label layer, so street names stay on top.
