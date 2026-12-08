@@ -57,6 +57,14 @@ Iz istih tileova aplikacija čita i imena mjesta (sloj `place`): gradove, sela i
 
 Da bi se znalo da u kvartu nije ostala nijedna ulica, aplikacija preuzme i tileove oko kvartova u kojima si hodao, te oko ostalih kvartova istog grada (najviše 80 tileova odjednom, ostatak sljedeći put). Za Varaždin je to oko 40 tileova. Šalje se samo koji se tile preuzima, kao i inače.
 
+### Znamenitosti
+
+Iz sloja `poi` istih tileova aplikacija čita znamenitosti: dvorce i palače, muzeje, kazališta, spomenike, zoološke vrtove i druge turističke atrakcije. Od vjerskih objekata uzima samo katedrale, bazilike, sinagoge i džamije, jer svaki grad ima desetke župnih crkava i kapelica. OpenStreetMap nema podatke o broju posjetitelja, pa se znamenitosti biraju po vrsti, a ne po popularnosti.
+
+- Na karti su narančaste točke, a zelene kad ih posjetiš. Imena se vide kad dovoljno približiš kartu.
+- **Znamenitost je posjećena** kad joj pješice priđeš na 35 m (vrijede ista pravila točnosti GPS-a kao za ulice).
+- Statistika pokazuje koliko si ih posjetio i popis najbližih neposjećenih.
+
 ### Hodanje, bicikl i auto
 
 Aplikacija za svaku GPS poziciju procijeni kako se krećeš: senzori pokreta (Core Motion) kažu hodaš li, voziš li bicikl ili si u autu, a brzina to potvrđuje (iznad ~43 km/h je uvijek vožnja). Ako senzori nisu sigurni, odlučuje sama brzina. Hodanje i trčanje uvijek se broje, a bicikl i auto imaju svaki svoj prekidač u postavkama (*Also count streets when*). Podaci o pokretu čitaju se samo na uređaju i nikamo se ne šalju.
