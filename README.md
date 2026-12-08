@@ -8,7 +8,8 @@
 - Aplikacija bilježi tvoju rutu putem GPS-a.
 - Ulice (segmenti ulica) kojima si prošao označavaju se kao posjećene.
 - Na karti vidiš koje su ulice popunjene, a koje još čekaju da ih otkriješ.
-- Statistika pokazuje postotak istraženih ulica po četvrti i gradu.
+- Statistika pokazuje postotak istraženih ulica po kvartu i gradu.
+- Kad završiš cijeli kvart ili grad, dobiješ medalju.
 
 ## Privatnost na prvom mjestu
 
@@ -44,6 +45,16 @@ Aplikacija koristi **OpenStreetMap** podatke umjesto Google Maps:
 4. Napredak se sprema kao mreža ćelija od ~5 m ispod prijeđenih ulica, pa ostaje točan i kad se podaci karte osvježe.
 5. Prijeđeni dijelovi crtaju se na karti bojom, a statistika pokazuje koliko si prošao po ulici i ukupno.
 
+### Kvartovi i medalje
+
+Iz istih tileova aplikacija čita i imena mjesta (sloj `place`): gradove, sela i kvartove (u OSM-u označene kao `suburb` ili `quarter`, npr. Đurek, Varteks, Banfica ili Texas u Varaždinu). Karta daje samo točku s imenom kvarta, ne i njegove granice, pa svaka ulica pripada kvartu čija joj je točka najbliža. Kvart pripada najbližem gradu do 10 km udaljenosti. Sela i manji gradovi bez kvartova broje se kao zaseban kvart.
+
+- **Kvart je završen** kad je svaka ulica u njemu završena (90 % duljine). Tada se pojavi zelena medalja.
+- **Grad je završen** kad su završeni svi njegovi kvartovi. Tada se pojavi zlatna medalja.
+- Medalje se vide i u statistici, a dodirom se ponovo otvaraju.
+
+Da bi se znalo da u kvartu nije ostala nijedna ulica, aplikacija preuzme i tileove oko kvartova u kojima si hodao, te oko ostalih kvartova istog grada (najviše 80 tileova odjednom, ostatak sljedeći put). Za Varaždin je to oko 40 tileova. Šalje se samo koji se tile preuzima, kao i inače.
+
 ### Hodanje, bicikl i auto
 
 Aplikacija za svaku GPS poziciju procijeni kako se krećeš: senzori pokreta (Core Motion) kažu hodaš li, voziš li bicikl ili si u autu, a brzina to potvrđuje (iznad ~43 km/h je uvijek vožnja). Ako senzori nisu sigurni, odlučuje sama brzina. Hodanje i trčanje uvijek se broje, a bicikl i auto imaju svaki svoj prekidač u postavkama (*Also count streets when*). Podaci o pokretu čitaju se samo na uređaju i nikamo se ne šalju.
@@ -70,7 +81,8 @@ Struktura koda:
 Walkaround/
   WalkaroundApp.swift, ContentView.swift   početni ekran s kartom
   AppModel.swift                           povezuje lokaciju, ulice i napredak
-  ProgressScreen.swift                     statistika po ulicama
+  ProgressScreen.swift                     statistika po kvartovima i ulicama
+  AwardView.swift                          medalja i popup za završen kvart ili grad
   SettingsScreen.swift                     postavke, privatnost, brisanje podataka
   Location/LocationTracker.swift           Core Location
   Location/TravelMode.swift                hodanje, bicikl ili auto (Core Motion + brzina)
