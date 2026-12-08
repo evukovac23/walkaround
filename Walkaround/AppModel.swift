@@ -6,12 +6,11 @@ import Observation
 @MainActor
 @Observable
 final class AppModel {
-    /// Streets are downloaded for a square this many meters from the user.
-    static let downloadRadius: Double = 1000
-    /// A new download starts when the user gets this close to the edge.
+    /// Street tiles are downloaded so that everything within this many
+    /// meters of the user is covered.
     static let downloadMargin: Double = 300
-    /// Public street servers are often busy. Failed downloads are retried
-    /// with exponential backoff: 15 s, 30 s, 1 min, … up to 5 min.
+    /// Failed downloads (e.g. no network) are retried with exponential
+    /// backoff: 15 s, 30 s, 1 min, … up to 5 min.
     static func retryDelay(afterFailures failures: Int) -> TimeInterval {
         min(300, 15 * pow(2, Double(max(0, failures - 1))))
     }
@@ -33,7 +32,7 @@ final class AppModel {
     @ObservationIgnored private let streetStore = StreetStore()
     @ObservationIgnored private let progressStore = ProgressStore()
     @ObservationIgnored private let matcher: StreetMatcher
-    @ObservationIgnored private let overpass = OverpassClient()
+    @ObservationIgnored private let tileClient = StreetTileClient()
     @ObservationIgnored private var failedDownloads = 0
     @ObservationIgnored private var retryTask: Task<Void, Never>?
     /// Positions of the current walk, kept in memory only so they can be
@@ -157,7 +156,7 @@ final class AppModel {
     /// Downloads the streets around the user if they are not on the device yet.
     func downloadStreetsIfNeeded(around coordinate: Coordinate) {
         guard !isDownloading, retryTask == nil,
-              !streetStore.covers(coordinate, margin: Self.downloadMargin)
+              !streetStore.missingTiles(around: coordinate, margin: Self.downloadMargin).isEmpty
         else { return }
         Task { await downloadStreets(around: coordinate) }
     }
@@ -167,10 +166,11 @@ final class AppModel {
         isDownloading = true
         defer { isDownloading = false }
 
-        let area = BoundingBox.around(coordinate, radius: Self.downloadRadius)
         do {
-            let downloaded = try await overpass.fetchStreets(in: area)
-            try streetStore.add(downloaded, downloadedFor: area)
+            for tile in streetStore.missingTiles(around: coordinate, margin: Self.downloadMargin) {
+                let downloaded = try await tileClient.fetchStreets(in: tile)
+                try streetStore.add(downloaded, fromTile: tile)
+            }
             streets = Array(streetStore.streets.values)
             streetsVersion += 1
             matcher.rebuild(streets: streetStore.streets.values, walkedCells: progressStore.walkedCells)

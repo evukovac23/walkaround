@@ -18,14 +18,13 @@
 - Korisnik u svakom trenutku može obrisati sve svoje podatke.
 - **Sama GPS ruta se ne sprema** — pamti se samo koji su dijelovi ulica prijeđeni.
 
-Aplikacija se spaja na internet samo zbog javnih, otvorenih podataka o karti:
+Aplikacija se spaja na internet samo zbog javnih, otvorenih podataka o karti, i to na jedan jedini servis:
 
 | Što | Kamo | Što se šalje |
 | --- | --- | --- |
-| Slike karte (tileovi) | [OpenFreeMap](https://openfreemap.org) | dio karte koji gledaš, kao i svaki preglednik karte |
-| Popis ulica | [Overpass API](https://overpass-api.de) | pravokutnik od otprilike 2 × 2 km oko tebe |
+| Karta i popis ulica (vektorski tileovi) | [OpenFreeMap](https://openfreemap.org) | koji dio karte (tile od ~1,7 km) se učitava, kao i u svakom pregledniku karte |
 
-Tvoja točna lokacija i ruta nikad se ne šalju.
+Ulice se čitaju iz istih tileova koji crtaju kartu, pa nijedan drugi servis ne saznaje gdje se nalaziš. Tvoja točna lokacija i ruta nikad se ne šalju.
 
 ## Otvorene karte
 
@@ -39,10 +38,11 @@ Aplikacija koristi **OpenStreetMap** podatke umjesto Google Maps:
 
 ## Kako radi
 
-1. Kad pokreneš šetnju, aplikacija preuzme imenovane ulice oko tebe iz OpenStreetMapa i spremi ih na uređaj.
+1. Kad pokreneš šetnju, aplikacija preuzme vektorske tileove (zoom 14) oko tebe s OpenFreeMapa, iz njih pročita imenovane ulice (sloj `transportation_name`) i spremi ih na uređaj.
 2. Svaka ulica podijeli se na komadiće od najviše 20 m.
 3. Komadić se označi prijeđenim kad ti GPS pozicija priđe na 20 m ili manje i kad se krećeš u smjeru ulice (da se poprečne ulice ne popune na raskrižjima).
-4. Prijeđeni dijelovi crtaju se na karti bojom, a statistika pokazuje koliko si prošao po ulici i ukupno.
+4. Napredak se sprema kao mreža ćelija od ~5 m ispod prijeđenih ulica, pa ostaje točan i kad se podaci karte osvježe.
+5. Prijeđeni dijelovi crtaju se na karti bojom, a statistika pokazuje koliko si prošao po ulici i ukupno.
 
 ## Platforma
 
@@ -68,7 +68,7 @@ Walkaround/
   ProgressScreen.swift                     statistika, privatnost, brisanje podataka
   Location/LocationTracker.swift           Core Location
   Map/MapView.swift                        MapLibre karta i slojevi ulica
-  Streets/                                 geometrija, Overpass, uparivanje, pohrana
+  Streets/                                 geometrija, vektorski tileovi, uparivanje, pohrana
 ```
 
 ## Status

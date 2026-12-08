@@ -1,20 +1,22 @@
 import Foundation
 
-/// Downloaded streets and the areas they cover, saved as a JSON file in
-/// the app's private Application Support folder.
+/// Downloaded streets and the map tiles they came from, saved as a JSON
+/// file in the app's private Application Support folder.
 final class StreetStore {
     private struct Snapshot: Codable {
-        var areas: [BoundingBox]
+        var tiles: [TileKey]
         var streets: [Street]
     }
 
     private(set) var streets: [Int64: Street] = [:]
-    private(set) var areas: [BoundingBox] = []
+    private(set) var tiles: Set<TileKey> = []
 
     private let fileURL: URL
 
     init(directory: URL = StreetStore.defaultDirectory) {
-        fileURL = directory.appendingPathComponent("streets.json")
+        fileURL = directory.appendingPathComponent("street-tiles.json")
+        // Streets from version 0.1 came from Overpass; they are replaced by tiles.
+        try? FileManager.default.removeItem(at: directory.appendingPathComponent("streets.json"))
         load()
     }
 
@@ -23,24 +25,37 @@ final class StreetStore {
         return base.appendingPathComponent("Walkaround", isDirectory: true)
     }
 
-    /// True if `coordinate` lies inside a downloaded area, at least
-    /// `margin` meters away from its edge.
-    func covers(_ coordinate: Coordinate, margin: Double = 0) -> Bool {
-        areas.contains { $0.inset(by: margin).contains(coordinate) }
+    /// Tiles needed to cover everything within `margin` meters of
+    /// `coordinate` that are not on the device yet.
+    func missingTiles(around coordinate: Coordinate, margin: Double) -> [TileKey] {
+        let box = BoundingBox.around(coordinate, radius: margin)
+        let corners = [
+            coordinate,
+            Coordinate(lat: box.north, lon: box.west), Coordinate(lat: box.north, lon: box.east),
+            Coordinate(lat: box.south, lon: box.west), Coordinate(lat: box.south, lon: box.east),
+        ]
+        var needed: [TileKey] = []
+        for corner in corners {
+            let tile = TileKey(containing: corner, zoom: StreetTileClient.zoom)
+            if !tiles.contains(tile), !needed.contains(tile) {
+                needed.append(tile)
+            }
+        }
+        return needed
     }
 
-    /// Adds or replaces streets downloaded for `area` and saves to disk.
-    func add(_ newStreets: [Street], downloadedFor area: BoundingBox) throws {
+    /// Adds the streets of a downloaded tile and saves to disk.
+    func add(_ newStreets: [Street], fromTile tile: TileKey) throws {
         for street in newStreets {
             streets[street.id] = street
         }
-        areas.append(area)
+        tiles.insert(tile)
         try save()
     }
 
     func deleteAll() throws {
         streets = [:]
-        areas = []
+        tiles = []
         if FileManager.default.fileExists(atPath: fileURL.path) {
             try FileManager.default.removeItem(at: fileURL)
         }
@@ -50,12 +65,12 @@ final class StreetStore {
         guard let data = try? Data(contentsOf: fileURL),
               let snapshot = try? JSONDecoder().decode(Snapshot.self, from: data)
         else { return }
-        areas = snapshot.areas
+        tiles = Set(snapshot.tiles)
         streets = Dictionary(snapshot.streets.map { ($0.id, $0) }, uniquingKeysWith: { _, new in new })
     }
 
     private func save() throws {
-        let snapshot = Snapshot(areas: areas, streets: Array(streets.values))
+        let snapshot = Snapshot(tiles: Array(tiles), streets: Array(streets.values))
         let data = try JSONEncoder().encode(snapshot)
         try LocalFile.write(data, to: fileURL)
     }

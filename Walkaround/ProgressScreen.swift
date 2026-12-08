@@ -103,7 +103,7 @@ struct ProgressScreen: View {
             Label("No account, no login, no analytics.", systemImage: "person.crop.circle.badge.xmark")
             Label("Your walks are stored only on this iPhone. The GPS track itself is never saved, only which parts of streets you walked.",
                   systemImage: "iphone")
-            Label("To download streets, only the rough area around you is sent to the OpenStreetMap Overpass service.",
+            Label("Streets are read from the same OpenFreeMap map tiles that draw the map. No other service is contacted.",
                   systemImage: "map")
             Link(destination: URL(string: "https://www.openstreetmap.org/copyright")!) {
                 Label("Map data © OpenStreetMap contributors", systemImage: "info.circle")
