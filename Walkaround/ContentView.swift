@@ -1,26 +1,30 @@
 import SwiftUI
 
 struct ContentView: View {
-    @State private var tracker = LocationTracker()
+    @State private var model = AppModel()
     @State private var recenterRequest = 0
+
+    private var tracker: LocationTracker { model.tracker }
 
     var body: some View {
         ZStack(alignment: .bottom) {
-            MapView(recenterRequest: recenterRequest)
+            MapView(streets: model.streets,
+                    streetsVersion: model.streetsVersion,
+                    recenterRequest: recenterRequest)
                 .ignoresSafeArea()
 
             VStack(spacing: 12) {
+                if model.isDownloading {
+                    StatusChip(text: "Downloading streets…", showsProgress: true)
+                }
+
                 if tracker.isDenied {
-                    Text("Location access is off. Enable it in Settings to track walks.")
-                        .font(.footnote)
-                        .multilineTextAlignment(.center)
-                        .padding(10)
-                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
+                    StatusChip(text: "Location access is off. Enable it in Settings to track walks.")
                 }
 
                 HStack(spacing: 12) {
                     Button {
-                        tracker.isTracking ? tracker.stopTracking() : tracker.startTracking()
+                        model.toggleWalk()
                     } label: {
                         Label(tracker.isTracking ? "Stop walk" : "Start walk",
                               systemImage: tracker.isTracking ? "stop.fill" : "figure.walk")
@@ -44,6 +48,32 @@ struct ContentView: View {
             .padding()
         }
         .onAppear { tracker.requestPermission() }
+        .alert("Something went wrong",
+               isPresented: Binding(get: { model.errorMessage != nil },
+                                    set: { if !$0 { model.errorMessage = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(model.errorMessage ?? "")
+        }
+    }
+}
+
+private struct StatusChip: View {
+    let text: String
+    var showsProgress = false
+
+    var body: some View {
+        HStack(spacing: 8) {
+            if showsProgress {
+                ProgressView()
+            }
+            Text(text)
+                .font(.footnote)
+                .multilineTextAlignment(.center)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(.regularMaterial, in: Capsule())
     }
 }
 
