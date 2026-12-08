@@ -7,9 +7,9 @@ import Observation
 @Observable
 final class AppModel {
     /// Streets are downloaded for a square this many meters from the user.
-    static let downloadRadius: Double = 1500
+    static let downloadRadius: Double = 1000
     /// A new download starts when the user gets this close to the edge.
-    static let downloadMargin: Double = 400
+    static let downloadMargin: Double = 300
     /// Wait this long before retrying a failed download.
     static let retryDelay: TimeInterval = 60
 

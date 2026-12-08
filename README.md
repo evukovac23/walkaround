@@ -23,7 +23,7 @@ Aplikacija se spaja na internet samo zbog javnih, otvorenih podataka o karti:
 | Što | Kamo | Što se šalje |
 | --- | --- | --- |
 | Slike karte (tileovi) | [OpenFreeMap](https://openfreemap.org) | dio karte koji gledaš, kao i svaki preglednik karte |
-| Popis ulica | [Overpass API](https://overpass-api.de) | pravokutnik od otprilike 3 × 3 km oko tebe |
+| Popis ulica | [Overpass API](https://overpass-api.de) | pravokutnik od otprilike 2 × 2 km oko tebe |
 
 Tvoja točna lokacija i ruta nikad se ne šalju.
 
