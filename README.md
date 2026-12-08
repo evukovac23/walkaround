@@ -44,12 +44,17 @@ Aplikacija koristi **OpenStreetMap** podatke umjesto Google Maps:
 4. Napredak se sprema kao mreža ćelija od ~5 m ispod prijeđenih ulica, pa ostaje točan i kad se podaci karte osvježe.
 5. Prijeđeni dijelovi crtaju se na karti bojom, a statistika pokazuje koliko si prošao po ulici i ukupno.
 
+### Hodanje, bicikl i auto
+
+Aplikacija za svaku GPS poziciju procijeni kako se krećeš: senzori pokreta (Core Motion) kažu hodaš li, voziš li bicikl ili si u autu, a brzina to potvrđuje (iznad ~43 km/h je uvijek vožnja). Ako senzori nisu sigurni, odlučuje sama brzina. Hodanje i trčanje uvijek se broje, a bicikl i auto imaju svaki svoj prekidač u statistici (*Also count streets when*). Podaci o pokretu čitaju se samo na uređaju i nikamo se ne šalju.
+
 ## Platforma
 
 - iPhone, iOS 17+
 - Swift / SwiftUI
 - [MapLibre Native](https://github.com/maplibre/maplibre-native) za kartu (Swift Package)
 - Core Location za praćenje lokacije
+- Core Motion za prepoznavanje hodanja, bicikla i vožnje
 - JSON datoteke u Application Support za lokalnu pohranu
 
 ## Pokretanje
@@ -67,6 +72,7 @@ Walkaround/
   AppModel.swift                           povezuje lokaciju, ulice i napredak
   ProgressScreen.swift                     statistika, privatnost, brisanje podataka
   Location/LocationTracker.swift           Core Location
+  Location/TravelMode.swift                hodanje, bicikl ili auto (Core Motion + brzina)
   Map/MapView.swift                        MapLibre karta i slojevi ulica
   Streets/                                 geometrija, vektorski tileovi, uparivanje, pohrana
 ```
