@@ -28,6 +28,28 @@ enum TravelMode: String, Codable, CaseIterable {
         }
     }
 
+    /// Only fixes at least this precise (meters) mark streets as walked.
+    /// On foot it is strict: indoors the phone falls back to Wi-Fi and
+    /// cell positioning, which wanders toward nearby streets. A moving bike
+    /// or car is outdoors, where a looser limit keeps fast stretches.
+    var maxMatchingAccuracy: Double {
+        switch self {
+        case .walking: 20
+        case .cycling: 30
+        case .driving: 40
+        }
+    }
+
+    /// Gaps between fixes up to this long (meters) are filled in. Faster
+    /// travel covers more ground between two fixes.
+    var maxGapDistance: Double {
+        switch self {
+        case .walking: 80
+        case .cycling: 150
+        case .driving: 300
+        }
+    }
+
     /// What the phone's motion coprocessor reported, reduced to what the
     /// app needs. Kept free of CoreMotion so the rules can be tested.
     struct Activity: Equatable {

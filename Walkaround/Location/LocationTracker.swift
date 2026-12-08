@@ -9,8 +9,9 @@ import Observation
 /// Locations are handed to `onLocations` and are never sent anywhere.
 @Observable
 final class LocationTracker: NSObject, CLLocationManagerDelegate {
-    /// Fixes worse than this (in meters) are ignored.
-    static let maxHorizontalAccuracy: CLLocationAccuracy = 30
+    /// Fixes worse than this (in meters) are ignored. Each travel mode has
+    /// its own, stricter limit for marking streets (see `TravelMode`).
+    static let maxHorizontalAccuracy: CLLocationAccuracy = 40
     /// Fixes older than this (in seconds) are ignored.
     static let maxLocationAge: TimeInterval = 10
 

@@ -40,8 +40,8 @@ final class StreetMatcher {
     static let matchDistance = 20.0
     /// Gaps between fixes are filled with a sample every this many meters.
     static let sampleSpacing = 8.0
-    /// Gaps longer than this (meters or seconds) are not filled in:
-    /// the user may have taken a tram or lost GPS.
+    /// Gaps longer than this (meters, unless the caller allows more, or
+    /// seconds) are not filled in: the user may have lost GPS.
     static let maxGapDistance = 80.0
     static let maxGapDuration: TimeInterval = 60
     /// A chunk must run within this angle of the walking direction. This
@@ -112,7 +112,9 @@ final class StreetMatcher {
     /// Returns the indices of all chunks walked by moving to `coordinate`.
     /// - Parameter maxSpeed: a faster move from the previous fix (m/s) is
     ///   taken as a GPS jump: nothing along it counts.
-    func match(_ coordinate: Coordinate, at time: Date, maxSpeed: Double = .infinity) -> Set<Int> {
+    /// - Parameter maxGapDistance: longer moves are not filled in.
+    func match(_ coordinate: Coordinate, at time: Date, maxSpeed: Double = .infinity,
+               maxGapDistance: Double = StreetMatcher.maxGapDistance) -> Set<Int> {
         var samples = [coordinate]
         var heading: (x: Double, y: Double)?
         var streetsNearStart = Set<Int64>()
@@ -120,7 +122,7 @@ final class StreetMatcher {
             let gap = Geo.distance(previous.coordinate, coordinate)
             let duration = time.timeIntervalSince(previous.time)
             let isJump = gap > maxSpeed * max(duration, 1)
-            if !isJump, gap <= Self.maxGapDistance, duration >= 0, duration <= Self.maxGapDuration {
+            if !isJump, gap <= maxGapDistance, duration >= 0, duration <= Self.maxGapDuration {
                 if gap >= Self.minHeadingDistance {
                     heading = Self.vector(from: previous.coordinate, to: coordinate)
                     streetsNearStart = streets(near: previous.coordinate, within: Self.maxStartDistance)
