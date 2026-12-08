@@ -16,6 +16,16 @@
 - **Sve ostaje na uređaju** — lokacije, rute i napredak spremaju se isključivo lokalno na iPhoneu.
 - **Nema servera, analitike ni praćenja** — podaci o kretanju nikad ne napuštaju uređaj.
 - Korisnik u svakom trenutku može obrisati sve svoje podatke.
+- **Sama GPS ruta se ne sprema** — pamti se samo koji su dijelovi ulica prijeđeni.
+
+Aplikacija se spaja na internet samo zbog javnih, otvorenih podataka o karti:
+
+| Što | Kamo | Što se šalje |
+| --- | --- | --- |
+| Slike karte (tileovi) | [OpenFreeMap](https://openfreemap.org) | dio karte koji gledaš, kao i svaki preglednik karte |
+| Popis ulica | [Overpass API](https://overpass-api.de) | pravokutnik od otprilike 3 × 3 km oko tebe |
+
+Tvoja točna lokacija i ruta nikad se ne šalju.
 
 ## Otvorene karte
 
@@ -27,12 +37,39 @@ Aplikacija koristi **OpenStreetMap** podatke umjesto Google Maps:
 
 > © OpenStreetMap contributors — podaci o kartama dostupni su pod licencom [ODbL](https://www.openstreetmap.org/copyright).
 
+## Kako radi
+
+1. Kad pokreneš šetnju, aplikacija preuzme imenovane ulice oko tebe iz OpenStreetMapa i spremi ih na uređaj.
+2. Svaka ulica podijeli se na komadiće od najviše 20 m.
+3. Komadić se označi prijeđenim kad ti GPS pozicija priđe na 20 m ili manje i kad se krećeš u smjeru ulice (da se poprečne ulice ne popune na raskrižjima).
+4. Prijeđeni dijelovi crtaju se na karti bojom, a statistika pokazuje koliko si prošao po ulici i ukupno.
+
 ## Platforma
 
-- iPhone (iOS)
+- iPhone, iOS 17+
 - Swift / SwiftUI
+- [MapLibre Native](https://github.com/maplibre/maplibre-native) za kartu (Swift Package)
 - Core Location za praćenje lokacije
-- Lokalna pohrana podataka na uređaju
+- JSON datoteke u Application Support za lokalnu pohranu
+
+## Pokretanje
+
+1. Instaliraj [Xcode](https://apps.apple.com/app/xcode/id497799835) 16 ili noviji.
+2. Otvori `Walkaround.xcodeproj`. Xcode sam preuzme MapLibre paket.
+3. U postavkama targeta *Walkaround → Signing & Capabilities* odaberi svoj Team (dovoljan je besplatni Apple ID).
+4. Spoji iPhone i pokreni aplikaciju (⌘R).
+
+Struktura koda:
+
+```
+Walkaround/
+  WalkaroundApp.swift, ContentView.swift   početni ekran s kartom
+  AppModel.swift                           povezuje lokaciju, ulice i napredak
+  ProgressScreen.swift                     statistika, privatnost, brisanje podataka
+  Location/LocationTracker.swift           Core Location
+  Map/MapView.swift                        MapLibre karta i slojevi ulica
+  Streets/                                 geometrija, Overpass, uparivanje, pohrana
+```
 
 ## Status
 
