@@ -8,10 +8,12 @@ enum MapStyle {
 }
 
 /// SwiftUI wrapper around MapLibre's MLNMapView that draws the
-/// downloaded streets on top of the base map.
+/// downloaded streets in grey and the walked parts in the accent color.
 struct MapView: UIViewRepresentable {
     var streets: [Street]
     var streetsVersion: Int
+    var walkedLines: [[Coordinate]]
+    var walkedVersion: Int
     /// Incremented by the parent to re-center the map on the user.
     var recenterRequest: Int
 
@@ -37,6 +39,7 @@ struct MapView: UIViewRepresentable {
             mapView.setUserTrackingMode(.follow, animated: true, completionHandler: nil)
         }
         coordinator.setStreets(streets, version: streetsVersion)
+        coordinator.setWalkedLines(walkedLines, version: walkedVersion)
     }
 
     final class Coordinator: NSObject, MLNMapViewDelegate {
@@ -46,11 +49,22 @@ struct MapView: UIViewRepresentable {
         private var streetsVersion = -1
         private var streetsSource: MLNShapeSource?
 
+        private var walkedLines: [[Coordinate]] = []
+        private var walkedVersion = -1
+        private var walkedSource: MLNShapeSource?
+
         func setStreets(_ streets: [Street], version: Int) {
             guard version != streetsVersion else { return }
             self.streets = streets
             streetsVersion = version
             streetsSource?.shape = MapShapes.polylines(streets.map(\.points))
+        }
+
+        func setWalkedLines(_ lines: [[Coordinate]], version: Int) {
+            guard version != walkedVersion else { return }
+            walkedLines = lines
+            walkedVersion = version
+            walkedSource?.shape = MapShapes.polylines(lines)
         }
 
         func mapView(_ mapView: MLNMapView, didFinishLoading style: MLNStyle) {
@@ -67,6 +81,20 @@ struct MapView: UIViewRepresentable {
             layer.lineCap = NSExpression(forConstantValue: "round")
             layer.lineJoin = NSExpression(forConstantValue: "round")
             MapShapes.insertBelowLabels(layer, in: style)
+
+            let walked = MLNShapeSource(identifier: "walkaround-walked",
+                                        shape: MapShapes.polylines(walkedLines),
+                                        options: nil)
+            style.addSource(walked)
+            walkedSource = walked
+
+            let walkedLayer = MLNLineStyleLayer(identifier: "walkaround-walked", source: walked)
+            walkedLayer.lineColor = NSExpression(forConstantValue: UIColor(named: "AccentColor") ?? .systemGreen)
+            walkedLayer.lineOpacity = NSExpression(forConstantValue: 0.9)
+            walkedLayer.lineWidth = MapShapes.widthByZoom(scale: 1.4)
+            walkedLayer.lineCap = NSExpression(forConstantValue: "round")
+            walkedLayer.lineJoin = NSExpression(forConstantValue: "round")
+            MapShapes.insertBelowLabels(walkedLayer, in: style)
         }
     }
 }

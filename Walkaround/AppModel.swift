@@ -18,15 +18,26 @@ final class AppModel {
     private(set) var streets: [Street] = []
     /// Changes whenever `streets` changes, so the map redraws only then.
     private(set) var streetsVersion = 0
+    /// Walked parts of streets, as lines to draw.
+    private(set) var walkedLines: [[Coordinate]] = []
+    /// Changes whenever `walkedLines` changes.
+    private(set) var walkedVersion = 0
     private(set) var isDownloading = false
     var errorMessage: String?
 
     @ObservationIgnored private let streetStore = StreetStore()
+    @ObservationIgnored private let progressStore = ProgressStore()
+    @ObservationIgnored private let matcher: StreetMatcher
     @ObservationIgnored private let overpass = OverpassClient()
     @ObservationIgnored private var lastFailedDownload: Date?
+    /// Positions of the current walk, kept in memory only so they can be
+    /// matched again once the streets around them have been downloaded.
+    @ObservationIgnored private var currentWalk: [(coordinate: Coordinate, time: Date)] = []
 
     init() {
         streets = Array(streetStore.streets.values)
+        matcher = StreetMatcher(streets: streetStore.streets.values)
+        walkedLines = matcher.walkedLines(progressStore.walkedChunks)
         tracker.onLocations = { [weak self] locations in
             MainActor.assumeIsolated {
                 self?.handle(locations)
@@ -39,14 +50,47 @@ final class AppModel {
     func toggleWalk() {
         if tracker.isTracking {
             tracker.stopTracking()
+            currentWalk = []
         } else {
+            currentWalk = []
+            matcher.resetTrack()
             tracker.startTracking()
         }
     }
 
     private func handle(_ locations: [CLLocation]) {
-        guard let newest = locations.last else { return }
+        guard tracker.isTracking, let newest = locations.last else { return }
+        var walked = Set<String>()
+        for location in locations {
+            let coordinate = Coordinate(location.coordinate)
+            currentWalk.append((coordinate, location.timestamp))
+            walked.formUnion(matcher.match(coordinate, at: location.timestamp))
+        }
+        record(walked)
         downloadStreetsIfNeeded(around: Coordinate(newest.coordinate))
+    }
+
+    /// Saves newly walked chunks and refreshes the walked lines.
+    private func record(_ walked: Set<String>) {
+        guard !walked.isEmpty else { return }
+        do {
+            let new = try progressStore.add(walked)
+            guard !new.isEmpty else { return }
+            walkedLines = matcher.walkedLines(progressStore.walkedChunks)
+            walkedVersion += 1
+        } catch {
+            errorMessage = "Could not save your progress: \(error.localizedDescription)"
+        }
+    }
+
+    /// Matches the current walk again, e.g. after new streets arrived.
+    private func rematchCurrentWalk() {
+        matcher.resetTrack()
+        var walked = Set<String>()
+        for point in currentWalk {
+            walked.formUnion(matcher.match(point.coordinate, at: point.time))
+        }
+        record(walked)
     }
 
     // MARK: - Streets
@@ -73,6 +117,11 @@ final class AppModel {
             try streetStore.add(downloaded, downloadedFor: area)
             streets = Array(streetStore.streets.values)
             streetsVersion += 1
+            matcher.rebuild(streets: streetStore.streets.values)
+            // Chunk ids are stable, so lines also refresh for re-downloaded streets.
+            walkedLines = matcher.walkedLines(progressStore.walkedChunks)
+            walkedVersion += 1
+            rematchCurrentWalk()
             lastFailedDownload = nil
         } catch {
             lastFailedDownload = Date()

@@ -10,6 +10,8 @@ struct ContentView: View {
         ZStack(alignment: .bottom) {
             MapView(streets: model.streets,
                     streetsVersion: model.streetsVersion,
+                    walkedLines: model.walkedLines,
+                    walkedVersion: model.walkedVersion,
                     recenterRequest: recenterRequest)
                 .ignoresSafeArea()
 
