@@ -4,7 +4,12 @@ import SwiftUI
 /// Open map tiles: OpenFreeMap serves OpenStreetMap data with no API key,
 /// no account and no tracking cookies.
 enum MapStyle {
-    static let url = URL(string: "https://tiles.openfreemap.org/styles/liberty")!
+    static let light = URL(string: "https://tiles.openfreemap.org/styles/liberty")!
+    static let dark = URL(string: "https://tiles.openfreemap.org/styles/dark")!
+
+    static func url(for colorScheme: ColorScheme) -> URL {
+        colorScheme == .dark ? dark : light
+    }
 }
 
 /// SwiftUI wrapper around MapLibre's MLNMapView that draws the
@@ -17,17 +22,19 @@ struct MapView: UIViewRepresentable {
     /// Incremented by the parent to re-center the map on the user.
     var recenterRequest: Int
 
+    @Environment(\.colorScheme) private var colorScheme
+
     func makeCoordinator() -> Coordinator {
         Coordinator()
     }
 
     func makeUIView(context: Context) -> MLNMapView {
-        let mapView = MLNMapView(frame: .zero, styleURL: MapStyle.url)
+        let mapView = MLNMapView(frame: .zero, styleURL: MapStyle.url(for: colorScheme))
         mapView.delegate = context.coordinator
         mapView.showsUserLocation = true
         mapView.userTrackingMode = .follow
         mapView.zoomLevel = 15
-        mapView.compassViewPosition = .topLeft
+        mapView.compassViewPosition = .topRight
         // Keep the MapLibre logo and the attribution button above the walk buttons.
         mapView.logoViewMargins = CGPoint(x: 16, y: 84)
         mapView.attributionButtonMargins = CGPoint(x: 16, y: 84)
@@ -37,6 +44,11 @@ struct MapView: UIViewRepresentable {
 
     func updateUIView(_ mapView: MLNMapView, context: Context) {
         let coordinator = context.coordinator
+        let styleURL = MapStyle.url(for: colorScheme)
+        if mapView.styleURL != styleURL {
+            // The new style starts empty; didFinishLoading adds the street layers again.
+            mapView.styleURL = styleURL
+        }
         if recenterRequest != coordinator.lastRecenterRequest {
             coordinator.lastRecenterRequest = recenterRequest
             mapView.setUserTrackingMode(.follow, animated: true, completionHandler: nil)
@@ -90,8 +102,9 @@ struct MapView: UIViewRepresentable {
             streetsSource = source
 
             let layer = MLNLineStyleLayer(identifier: "walkaround-streets", source: source)
+            let isDark = mapView.traitCollection.userInterfaceStyle == .dark
             layer.lineColor = NSExpression(forConstantValue: UIColor.systemGray)
-            layer.lineOpacity = NSExpression(forConstantValue: 0.45)
+            layer.lineOpacity = NSExpression(forConstantValue: isDark ? 0.6 : 0.45)
             layer.lineWidth = MapShapes.widthByZoom(scale: 1)
             layer.lineCap = NSExpression(forConstantValue: "round")
             layer.lineJoin = NSExpression(forConstantValue: "round")
@@ -138,10 +151,12 @@ enum MapShapes {
                             stops: NSExpression(forConstantValue: stops))
     }
 
-    /// Adds `layer` under the first label layer, so street names stay on top.
+    /// Adds `layer` above all roads and buildings but under the labels,
+    /// so street names stay on top. Styles mix the order of label layers
+    /// differently, so this goes above the last layer that is not a label.
     static func insertBelowLabels(_ layer: MLNStyleLayer, in style: MLNStyle) {
-        if let firstLabels = style.layers.first(where: { $0 is MLNSymbolStyleLayer }) {
-            style.insertLayer(layer, below: firstLabels)
+        if let lastShape = style.layers.last(where: { !($0 is MLNSymbolStyleLayer) }) {
+            style.insertLayer(layer, above: lastShape)
         } else {
             style.addLayer(layer)
         }
