@@ -2,31 +2,48 @@ import SwiftUI
 
 struct ContentView: View {
     @State private var tracker = LocationTracker()
+    @State private var recenterRequest = 0
 
     var body: some View {
-        VStack(spacing: 16) {
-            Image(systemName: "figure.walk")
-                .font(.system(size: 48))
-                .foregroundStyle(.tint)
+        ZStack(alignment: .bottom) {
+            MapView(recenterRequest: recenterRequest)
+                .ignoresSafeArea()
 
-            if let location = tracker.lastLocation {
-                Text(String(format: "%.5f, %.5f", location.coordinate.latitude, location.coordinate.longitude))
-                    .font(.body.monospacedDigit())
-            }
+            VStack(spacing: 12) {
+                if tracker.isDenied {
+                    Text("Location access is off. Enable it in Settings to track walks.")
+                        .font(.footnote)
+                        .multilineTextAlignment(.center)
+                        .padding(10)
+                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
+                }
 
-            if tracker.isDenied {
-                Text("Location access is off. Enable it in Settings to track walks.")
-                    .multilineTextAlignment(.center)
-                    .foregroundStyle(.secondary)
-            }
+                HStack(spacing: 12) {
+                    Button {
+                        tracker.isTracking ? tracker.stopTracking() : tracker.startTracking()
+                    } label: {
+                        Label(tracker.isTracking ? "Stop walk" : "Start walk",
+                              systemImage: tracker.isTracking ? "stop.fill" : "figure.walk")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(tracker.isTracking ? .red : .accentColor)
+                    .controlSize(.large)
+                    .disabled(tracker.isDenied)
 
-            Button(tracker.isTracking ? "Stop walk" : "Start walk") {
-                tracker.isTracking ? tracker.stopTracking() : tracker.startTracking()
+                    Button {
+                        recenterRequest += 1
+                    } label: {
+                        Image(systemName: "location.fill")
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.large)
+                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
+                }
             }
-            .buttonStyle(.borderedProminent)
-            .disabled(tracker.isDenied)
+            .padding()
         }
-        .padding()
+        .onAppear { tracker.requestPermission() }
     }
 }
 
