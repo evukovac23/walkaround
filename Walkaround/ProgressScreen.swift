@@ -8,6 +8,10 @@ struct ProgressScreen: View {
     @State private var summary: ProgressSummary?
     @State private var search = ""
     @State private var showsAllStreets = false
+    @State private var neighbourhoods: NeighbourhoodSummary?
+    @State private var awards: [Award] = []
+    @State private var showsAllNeighbourhoods = false
+    @State private var shownAward: Award?
 
     /// Streets shown before the list is expanded.
     static let previewCount = 5
@@ -17,6 +21,9 @@ struct ProgressScreen: View {
             List {
                 if let summary {
                     overview(summary)
+                    if let neighbourhoods, search.isEmpty {
+                        neighbourhoodList(neighbourhoods)
+                    }
                     streetList(summary)
                 }
             }
@@ -27,7 +34,15 @@ struct ProgressScreen: View {
                     Button("Done") { dismiss() }
                 }
             }
-            .onAppear { summary = model.progressSummary() }
+            .onAppear {
+                summary = model.progressSummary()
+                neighbourhoods = model.neighbourhoodSummary()
+                awards = model.awards()
+            }
+            .fullScreenCover(item: $shownAward) { award in
+                AwardPopup(award: award) { shownAward = nil }
+                    .presentationBackground(.clear)
+            }
         }
     }
 
@@ -48,6 +63,91 @@ struct ProgressScreen: View {
             .padding(.vertical, 8)
         } footer: {
             Text("Counts all streets downloaded to this iPhone. A street is completed at \(Int(ProgressSummary.completedFraction * 100))%.")
+        }
+    }
+
+    @ViewBuilder
+    private func neighbourhoodList(_ summary: NeighbourhoodSummary) -> some View {
+        let started = summary.started
+        let isCollapsed = !showsAllNeighbourhoods && started.count > Self.previewCount
+        let shown = isCollapsed ? Array(started.prefix(Self.previewCount)) : started
+        Section {
+            if !awards.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 16) {
+                        ForEach(awards) { award in
+                            Button {
+                                shownAward = award
+                            } label: {
+                                VStack(spacing: 6) {
+                                    Medal(award: award)
+                                        .frame(width: 72, height: 72)
+                                    Text(award.name)
+                                        .font(.caption)
+                                        .lineLimit(1)
+                                        .frame(maxWidth: 80)
+                                }
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(.vertical, 8)
+                }
+            }
+            ForEach(summary.cities.filter { $0.neighbourhoods.count >= 2 }) { city in
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack {
+                        Image(systemName: "building.2.fill")
+                            .foregroundStyle(.tint)
+                        Text(city.name)
+                            .font(.headline)
+                        Spacer()
+                        Text("\(city.completedCount) of \(city.neighbourhoods.count) neighbourhoods")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
+                    ProgressView(value: Double(city.completedCount), total: Double(city.neighbourhoods.count))
+                }
+            }
+            if started.isEmpty {
+                Text("Walk a street to start on its neighbourhood.")
+                    .foregroundStyle(.secondary)
+            }
+            ForEach(shown) { neighbourhood in
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack {
+                        Text(neighbourhood.neighbourhood.name)
+                        if let city = neighbourhood.neighbourhood.city {
+                            Text(city)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        if neighbourhood.isCompleted {
+                            Image(systemName: "medal.fill")
+                                .foregroundStyle(.tint)
+                        }
+                        Text("\(Int((neighbourhood.fraction * 100).rounded()))%")
+                            .monospacedDigit()
+                            .foregroundStyle(.secondary)
+                    }
+                    ProgressView(value: neighbourhood.fraction)
+                    Text(neighbourhood.isFullyDownloaded
+                         ? "\(neighbourhood.completedStreetCount) of \(neighbourhood.streetCount) streets completed"
+                         : "\(neighbourhood.completedStreetCount) streets completed · finding the rest…")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            if started.count > Self.previewCount {
+                Button(isCollapsed ? "Show all \(started.count) neighbourhoods" : "Show fewer") {
+                    withAnimation { showsAllNeighbourhoods.toggle() }
+                }
+            }
+        } header: {
+            Text("Neighbourhoods")
+        } footer: {
+            Text("Complete every street in a neighbourhood to earn its medal, and every neighbourhood for the city's. Streets belong to the nearest neighbourhood on the map.")
         }
     }
 
@@ -98,7 +198,7 @@ struct ProgressScreen: View {
         }
     }
 
-    private static func distance(_ meters: Double) -> String {
+    static func distance(_ meters: Double) -> String {
         Measurement(value: meters, unit: UnitLength.meters)
             .formatted(.measurement(width: .abbreviated, usage: .road, numberFormatStyle: .number.precision(.fractionLength(0...1))))
     }

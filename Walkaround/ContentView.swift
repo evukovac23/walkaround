@@ -67,6 +67,16 @@ struct ContentView: View {
             }
             .padding(.leading)
         }
+        .overlay {
+            if let award = model.pendingAwards.first {
+                AwardPopup(award: award) {
+                    withAnimation { model.dismissAward() }
+                }
+                .id(award.id)
+                .transition(.opacity)
+            }
+        }
+        .animation(.easeInOut, value: model.pendingAwards.first?.id)
         .onAppear { tracker.requestPermission() }
         .sheet(isPresented: $showsProgress) {
             ProgressScreen(model: model)
