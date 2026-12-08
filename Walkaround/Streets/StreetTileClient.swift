@@ -51,7 +51,8 @@ final class StreetTileClient {
         guard let url = URL(string: path) else { throw Failure.noTileURL }
         let data = try await get(url)
         return TileContents(streets: try Self.streets(fromTileData: data, tile: tile),
-                            places: try Self.places(fromTileData: data, tile: tile))
+                            places: try Self.places(fromTileData: data, tile: tile),
+                            sights: try Self.sights(fromTileData: data, tile: tile))
     }
 
     private func currentTemplate() async throws -> String {
@@ -117,6 +118,26 @@ final class StreetTileClient {
             }
         }
         return places
+    }
+
+    /// Extracts the named sights whose point lies inside the tile.
+    nonisolated static func sights(fromTileData data: Data, tile: TileKey) throws -> [Sight] {
+        var sights: [Sight] = []
+        for layer in try VectorTile.decode(data, layers: ["poi"]) {
+            let extent = Double(layer.extent)
+            for feature in layer.features {
+                guard let name = feature.properties["name"],
+                      let kind = feature.properties["class"],
+                      Sight.isSight(kind: kind, name: name)
+                else { continue }
+                for point in feature.points
+                where point.x >= 0 && point.y >= 0 && point.x < extent && point.y < extent {
+                    sights.append(Sight(name: name, kind: kind,
+                                        coordinate: tile.coordinate(tileX: point.x, tileY: point.y, extent: extent)))
+                }
+            }
+        }
+        return sights
     }
 
     nonisolated private static func streetKind(_ properties: [String: String]) -> String? {

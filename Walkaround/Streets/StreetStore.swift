@@ -8,17 +8,24 @@ final class StreetStore {
         var streets: [Street]
         /// Missing in files saved before places were read.
         var places: [TileKey: [Place]]?
+        /// Missing in files saved before sights were read.
+        var sights: [TileKey: [Sight]]?
     }
 
     private(set) var streets: [Int64: Street] = [:]
     private(set) var tiles: Set<TileKey> = []
     private(set) var placesByTile: [TileKey: [Place]] = [:]
+    private(set) var sightsByTile: [TileKey: [Sight]] = [:]
 
     var places: [Place] { placesByTile.values.flatMap { $0 } }
+    var sights: [Sight] {
+        sightsByTile.values.flatMap { $0 }.filter { Sight.isSight(kind: $0.kind, name: $0.name) }
+    }
 
-    /// Tiles saved before places were read, to download again.
+    /// Tiles saved before places or sights were read, to download again.
     var tilesWithoutPlaces: [TileKey] {
-        tiles.filter { placesByTile[$0] == nil }.sorted { ($0.x, $0.y) < ($1.x, $1.y) }
+        tiles.filter { placesByTile[$0] == nil || sightsByTile[$0] == nil }
+            .sorted { ($0.x, $0.y) < ($1.x, $1.y) }
     }
 
     private let fileURL: URL
@@ -65,6 +72,7 @@ final class StreetStore {
         }
         tiles.insert(tile)
         placesByTile[tile] = contents.places
+        sightsByTile[tile] = contents.sights
         try save()
     }
 
@@ -72,6 +80,7 @@ final class StreetStore {
         streets = [:]
         tiles = []
         placesByTile = [:]
+        sightsByTile = [:]
         if FileManager.default.fileExists(atPath: fileURL.path) {
             try FileManager.default.removeItem(at: fileURL)
         }
@@ -83,11 +92,13 @@ final class StreetStore {
         else { return }
         tiles = Set(snapshot.tiles)
         placesByTile = snapshot.places ?? [:]
+        sightsByTile = snapshot.sights ?? [:]
         streets = Dictionary(snapshot.streets.map { ($0.id, $0) }, uniquingKeysWith: { _, new in new })
     }
 
     private func save() throws {
-        let snapshot = Snapshot(tiles: Array(tiles), streets: Array(streets.values), places: placesByTile)
+        let snapshot = Snapshot(tiles: Array(tiles), streets: Array(streets.values),
+                                places: placesByTile, sights: sightsByTile)
         let data = try JSONEncoder().encode(snapshot)
         try LocalFile.write(data, to: fileURL)
     }

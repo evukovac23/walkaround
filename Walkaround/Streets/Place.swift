@@ -17,6 +17,7 @@ struct Place: Codable, Hashable {
 struct TileContents {
     var streets: [Street]
     var places: [Place]
+    var sights: [Sight]
 }
 
 extension Street {
