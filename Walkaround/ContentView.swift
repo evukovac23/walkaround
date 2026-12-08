@@ -3,6 +3,7 @@ import SwiftUI
 struct ContentView: View {
     @State private var model = AppModel()
     @State private var recenterRequest = 0
+    @State private var showsProgress = false
 
     private var tracker: LocationTracker { model.tracker }
 
@@ -45,11 +46,25 @@ struct ContentView: View {
                     .buttonStyle(.bordered)
                     .controlSize(.large)
                     .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
+                    .accessibilityLabel("Center on my location")
+
+                    Button {
+                        showsProgress = true
+                    } label: {
+                        Image(systemName: "chart.bar.fill")
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.large)
+                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
+                    .accessibilityLabel("Progress and settings")
                 }
             }
             .padding()
         }
         .onAppear { tracker.requestPermission() }
+        .sheet(isPresented: $showsProgress) {
+            ProgressScreen(model: model)
+        }
         .alert("Something went wrong",
                isPresented: Binding(get: { model.errorMessage != nil },
                                     set: { if !$0 { model.errorMessage = nil } })) {

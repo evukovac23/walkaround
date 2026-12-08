@@ -93,6 +93,40 @@ final class AppModel {
         record(walked)
     }
 
+    // MARK: - Progress
+
+    func progressSummary() -> ProgressSummary {
+        ProgressSummary(streets: streetStore.streets,
+                        chunksByStreet: matcher.chunksByStreet,
+                        walked: progressStore.walkedChunks)
+    }
+
+    /// Forgets all walked streets but keeps the downloaded streets.
+    func deleteProgress() {
+        do {
+            try progressStore.deleteAll()
+        } catch {
+            errorMessage = "Could not delete your progress: \(error.localizedDescription)"
+        }
+        currentWalk = []
+        matcher.resetTrack()
+        walkedLines = []
+        walkedVersion += 1
+    }
+
+    /// Removes everything the app has stored on this device.
+    func deleteAllData() {
+        deleteProgress()
+        do {
+            try streetStore.deleteAll()
+        } catch {
+            errorMessage = "Could not delete downloaded streets: \(error.localizedDescription)"
+        }
+        matcher.rebuild(streets: [])
+        streets = []
+        streetsVersion += 1
+    }
+
     // MARK: - Streets
 
     /// Downloads the streets around the user if they are not on the device yet.
