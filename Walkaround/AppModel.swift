@@ -269,6 +269,36 @@ final class AppModel {
         try? progressStore.finishMigration(with: cells)
     }
 
+    /// Forgets the walked parts of every street with this name, e.g. after
+    /// GPS drift filled it in. Crossing streets keep their progress.
+    func resetStreet(named name: String) {
+        let target = Set(streetStore.streets.values.filter { $0.name == name }.map(\.id))
+        var cellsToRemove = Set<Int64>()
+        var cellsToKeep = Set<Int64>()
+        for (index, chunk) in matcher.chunks.enumerated() {
+            if target.contains(chunk.streetID) {
+                // A chunk counts as walked when its points are in or next
+                // to a walked cell, so the neighbors go too.
+                for point in WalkGrid.samples(from: chunk.start, to: chunk.end) {
+                    cellsToRemove.formUnion(WalkGrid.neighborhood(WalkGrid.cell(point)))
+                }
+            } else if matcher.walkedChunks.contains(index) {
+                cellsToKeep.formUnion(WalkGrid.cells(from: chunk.start, to: chunk.end))
+            }
+        }
+        do {
+            try progressStore.remove(cellsToRemove.subtracting(cellsToKeep), completedStreet: name)
+        } catch {
+            errorMessage = "Could not save your progress: \(error.localizedDescription)"
+        }
+        // The walk so far would fill the street in again when matched anew.
+        currentWalk = []
+        matcher.resetTrack()
+        matcher.rebuild(streets: streetStore.streets.values, walkedCells: progressStore.walkedCells)
+        walkedLines = matcher.walkedLines()
+        walkedVersion += 1
+    }
+
     /// Forgets all walked streets but keeps the downloaded streets.
     func deleteProgress() {
         do {

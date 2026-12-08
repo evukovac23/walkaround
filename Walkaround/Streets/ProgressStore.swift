@@ -51,6 +51,13 @@ final class ProgressStore {
         if changed { try save() }
     }
 
+    /// Forgets walked cells and a street's completion time, and saves.
+    func remove(_ cells: Set<Int64>, completedStreet name: String) throws {
+        walkedCells.subtract(cells)
+        completedStreets[name] = nil
+        try save()
+    }
+
     /// Saves the completion time of neighbourhoods and cities. Returns
     /// the ones that were not completed before.
     func markNeighbourhoodsCompleted(_ keys: some Sequence<String>, at date: Date = .now) throws -> [String] {

@@ -12,6 +12,7 @@ struct ProgressScreen: View {
     @State private var awards: [Award] = []
     @State private var showsAllNeighbourhoods = false
     @State private var shownAward: Award?
+    @State private var streetToReset: StreetProgress?
 
     /// Streets shown before the list is expanded.
     static let previewCount = 5
@@ -34,10 +35,18 @@ struct ProgressScreen: View {
                     Button("Done") { dismiss() }
                 }
             }
-            .onAppear {
-                summary = model.progressSummary()
-                neighbourhoods = model.neighbourhoodSummary()
-                awards = model.awards()
+            .onAppear(perform: reload)
+            .confirmationDialog("Reset \(streetToReset?.name ?? "")?",
+                                isPresented: Binding(get: { streetToReset != nil },
+                                                     set: { if !$0 { streetToReset = nil } }),
+                                titleVisibility: .visible,
+                                presenting: streetToReset) { street in
+                Button("Reset Street", role: .destructive) {
+                    model.resetStreet(named: street.name)
+                    withAnimation { reload() }
+                }
+            } message: { _ in
+                Text("The walked parts of this street are forgotten, for example after GPS drift filled it in. Other streets keep their progress.")
             }
             .fullScreenCover(item: $shownAward) { award in
                 AwardPopup(award: award) { shownAward = nil }
@@ -64,6 +73,12 @@ struct ProgressScreen: View {
         } footer: {
             Text("Counts all streets downloaded to this iPhone. A street is completed at \(Int(ProgressSummary.completedFraction * 100))%.")
         }
+    }
+
+    private func reload() {
+        summary = model.progressSummary()
+        neighbourhoods = model.neighbourhoodSummary()
+        awards = model.awards()
     }
 
     @ViewBuilder
@@ -183,6 +198,12 @@ struct ProgressScreen: View {
                             .foregroundStyle(.secondary)
                     }
                 }
+                .swipeActions {
+                    if street.walkedLength > 0 {
+                        Button("Reset") { streetToReset = street }
+                            .tint(.red)
+                    }
+                }
             }
             if search.isEmpty && matching.count > Self.previewCount {
                 Button(isCollapsed ? "Show all \(matching.count) streets" : "Show fewer") {
@@ -193,7 +214,7 @@ struct ProgressScreen: View {
             Text("Streets")
         } footer: {
             if isCollapsed {
-                Text("Closest to completion first. Completed streets are at the end of the list.")
+                Text("Closest to completion first. Completed streets are at the end of the list. Swipe left on a street to reset it.")
             }
         }
     }

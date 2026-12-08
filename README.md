@@ -17,6 +17,7 @@
 - **Sve ostaje na uređaju** — lokacije, rute i napredak spremaju se isključivo lokalno na iPhoneu.
 - **Nema servera, analitike ni praćenja** — podaci o kretanju nikad ne napuštaju uređaj.
 - Korisnik u svakom trenutku može obrisati sve svoje podatke.
+- Napredak pojedine ulice briše se povlačenjem ulijevo u statistici (npr. kad je GPS krivo popunio ulicu).
 - **Sama GPS ruta se ne sprema** — pamti se samo koji su dijelovi ulica prijeđeni.
 
 Aplikacija se spaja na internet samo zbog javnih, otvorenih podataka o karti, i to na jedan jedini servis:
