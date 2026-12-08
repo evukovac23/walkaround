@@ -64,6 +64,8 @@ final class AppModel {
         streets = Array(streetStore.streets.values)
         matcher = StreetMatcher(streets: streetStore.streets.values, walkedCells: progressStore.walkedCells)
         migrateLegacyProgress()
+        // Streets completed before dates were saved get today's date.
+        try? saveCompletedStreets()
         walkedLines = matcher.walkedLines()
         tracker.onLocations = { [weak self] locations in
             MainActor.assumeIsolated {
@@ -151,6 +153,7 @@ final class AppModel {
         walkedVersion += 1
         do {
             try progressStore.add(cells)
+            try saveCompletedStreets()
         } catch {
             errorMessage = "Could not save your progress: \(error.localizedDescription)"
         }
@@ -169,7 +172,16 @@ final class AppModel {
     // MARK: - Progress
 
     func progressSummary() -> ProgressSummary {
-        ProgressSummary(streets: streetStore.streets, matcher: matcher)
+        ProgressSummary(streets: streetStore.streets, matcher: matcher,
+                        completedAt: progressStore.completedStreets)
+    }
+
+    /// Remembers when streets were completed, for sorting the list.
+    private func saveCompletedStreets() throws {
+        let completed = ProgressSummary(streets: streetStore.streets, matcher: matcher).streets
+            .filter(\.isCompleted)
+            .map(\.name)
+        try progressStore.markCompleted(completed)
     }
 
     /// Converts progress saved by version 0.1, which referred to
