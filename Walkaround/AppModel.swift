@@ -9,6 +9,9 @@ final class AppModel {
     /// Street tiles are downloaded so that everything within this many
     /// meters of the user is covered.
     static let downloadMargin: Double = 300
+    /// At most this many tiles are downloaded in one go to fill in the
+    /// neighbourhoods being walked; the rest follow next time.
+    static let maxCoverageTiles = 80
     /// Failed downloads (e.g. no network) are retried with exponential
     /// backoff: 15 s, 30 s, 1 min, … up to 5 min.
     static func retryDelay(afterFailures failures: Int) -> TimeInterval {
@@ -29,6 +32,8 @@ final class AppModel {
     private(set) var isWaitingForStreetServer = false
     /// How the user is moving right now, while a walk is recorded.
     private(set) var currentMode: TravelMode?
+    /// Neighbourhoods and cities just completed, waiting to be shown.
+    private(set) var pendingAwards: [Award] = []
     var errorMessage: String?
 
     /// Whether streets ridden by bike count. Walking always counts.
@@ -43,6 +48,7 @@ final class AppModel {
     @ObservationIgnored private let streetStore = StreetStore()
     @ObservationIgnored private let progressStore = ProgressStore()
     @ObservationIgnored private let matcher: StreetMatcher
+    @ObservationIgnored private var neighbourhoodMap = NeighbourhoodMap()
     @ObservationIgnored private let tileClient = StreetTileClient()
     @ObservationIgnored private let motion = MotionActivityDetector()
     /// Fixes waiting for their travel mode to be worked out.
@@ -67,6 +73,9 @@ final class AppModel {
         // Streets completed before dates were saved get today's date.
         try? saveCompletedStreets()
         walkedLines = matcher.walkedLines()
+        rebuildNeighbourhoods()
+        checkAwards()
+        Task { await completeNeighbourhoodCoverage() }
         tracker.onLocations = { [weak self] locations in
             MainActor.assumeIsolated {
                 self?.handle(locations)
@@ -157,6 +166,7 @@ final class AppModel {
         } catch {
             errorMessage = "Could not save your progress: \(error.localizedDescription)"
         }
+        checkAwards()
     }
 
     /// Matches the current walk again, e.g. after new streets arrived.
@@ -174,6 +184,50 @@ final class AppModel {
     func progressSummary() -> ProgressSummary {
         ProgressSummary(streets: streetStore.streets, matcher: matcher,
                         completedAt: progressStore.completedStreets)
+    }
+
+    func neighbourhoodSummary() -> NeighbourhoodSummary {
+        NeighbourhoodSummary(map: neighbourhoodMap, streets: streetStore.streets, matcher: matcher,
+                             downloadedTiles: streetStore.tiles,
+                             completedAt: progressStore.completedNeighbourhoods)
+    }
+
+    /// Completed neighbourhoods and cities, most recent first.
+    func awards() -> [Award] {
+        let summary = neighbourhoodSummary()
+        let neighbourhoods = summary.neighbourhoods.filter(\.isCompleted).map(Award.init)
+        let cities = summary.cities.filter(\.isCompleted).map(Award.init)
+        return (cities + neighbourhoods).sorted { $0.date > $1.date }
+    }
+
+    /// Hides the award on screen and shows the next one, if any.
+    func dismissAward() {
+        if !pendingAwards.isEmpty { pendingAwards.removeFirst() }
+    }
+
+    private func rebuildNeighbourhoods() {
+        neighbourhoodMap = NeighbourhoodMap(places: streetStore.places, streets: streetStore.streets.values)
+    }
+
+    /// Saves newly completed neighbourhoods and cities and queues their awards.
+    private func checkAwards() {
+        let summary = neighbourhoodSummary()
+        var completed: [String: Award] = [:]
+        for neighbourhood in summary.neighbourhoods where neighbourhood.isCompleted {
+            completed[neighbourhood.id] = Award(neighbourhood)
+        }
+        for city in summary.cities where city.isCompleted {
+            completed[NeighbourhoodSummary.cityKey(city.name)] = Award(city)
+        }
+        guard !completed.isEmpty else { return }
+        do {
+            let new = try progressStore.markNeighbourhoodsCompleted(completed.keys)
+            // A completed city is shown after the neighbourhood that completed it.
+            pendingAwards += new.compactMap { completed[$0] }
+                .sorted { ($0.kind == .city ? 1 : 0) < ($1.kind == .city ? 1 : 0) }
+        } catch {
+            errorMessage = "Could not save your progress: \(error.localizedDescription)"
+        }
     }
 
     /// Remembers when streets were completed, for sorting the list.
@@ -209,6 +263,7 @@ final class AppModel {
             errorMessage = "Could not delete your progress: \(error.localizedDescription)"
         }
         currentWalk = []
+        pendingAwards = []
         matcher.resetTrack()
         matcher.rebuild(streets: streetStore.streets.values, walkedCells: [])
         walkedLines = []
@@ -224,6 +279,7 @@ final class AppModel {
             errorMessage = "Could not delete downloaded streets: \(error.localizedDescription)"
         }
         matcher.rebuild(streets: [], walkedCells: [])
+        neighbourhoodMap = NeighbourhoodMap()
         streets = []
         streetsVersion += 1
     }
@@ -239,30 +295,77 @@ final class AppModel {
     }
 
     func downloadStreets(around coordinate: Coordinate) async {
-        guard !isDownloading else { return }
+        let tiles = streetStore.missingTiles(around: coordinate, margin: Self.downloadMargin)
+        guard await download(tiles, retryOnFailure: true) else { return }
+        await completeNeighbourhoodCoverage()
+    }
+
+    /// Downloads tiles one after another. Returns false if one failed.
+    private func download(_ tiles: [TileKey], retryOnFailure: Bool) async -> Bool {
+        guard !isDownloading, !tiles.isEmpty else { return false }
         isDownloading = true
         defer { isDownloading = false }
 
+        var added = 0
+        defer { if added > 0 { streetsChanged() } }
         do {
-            for tile in streetStore.missingTiles(around: coordinate, margin: Self.downloadMargin) {
-                let downloaded = try await tileClient.fetchStreets(in: tile)
-                try streetStore.add(downloaded, fromTile: tile)
+            for tile in tiles {
+                try streetStore.add(try await tileClient.fetchTile(tile), fromTile: tile)
+                added += 1
             }
-            streets = Array(streetStore.streets.values)
-            streetsVersion += 1
-            matcher.rebuild(streets: streetStore.streets.values, walkedCells: progressStore.walkedCells)
-            walkedLines = matcher.walkedLines()
-            walkedVersion += 1
-            rematchCurrentWalk()
             failedDownloads = 0
             isWaitingForStreetServer = false
+            return true
         } catch {
             // No alert: the walk keeps being recorded in memory and is
             // matched as soon as a later attempt succeeds.
-            failedDownloads += 1
-            isWaitingForStreetServer = true
-            scheduleRetry()
+            if retryOnFailure {
+                failedDownloads += 1
+                isWaitingForStreetServer = true
+                scheduleRetry()
+            }
+            return false
         }
+    }
+
+    private func streetsChanged() {
+        streets = Array(streetStore.streets.values)
+        streetsVersion += 1
+        matcher.rebuild(streets: streetStore.streets.values, walkedCells: progressStore.walkedCells)
+        walkedLines = matcher.walkedLines()
+        walkedVersion += 1
+        rebuildNeighbourhoods()
+        rematchCurrentWalk()
+        checkAwards()
+    }
+
+    /// A neighbourhood is only completed once all of its streets are on the
+    /// device, and a city once all of its neighbourhoods are. This downloads
+    /// the tiles around the neighbourhoods being walked, and around the
+    /// rest of their cities, until none of their streets is missing.
+    private func completeNeighbourhoodCoverage() async {
+        var downloaded = 0
+        while downloaded < Self.maxCoverageTiles {
+            let tiles = Array(tilesNeededForNeighbourhoods().prefix(Self.maxCoverageTiles - downloaded))
+            guard !tiles.isEmpty, await download(tiles, retryOnFailure: false) else { return }
+            downloaded += tiles.count
+        }
+    }
+
+    private func tilesNeededForNeighbourhoods() -> [TileKey] {
+        var started = Set<String>()
+        for index in matcher.walkedChunks {
+            if let id = neighbourhoodMap.neighbourhoodByStreet[matcher.chunks[index].streetID] {
+                started.insert(id)
+            }
+        }
+        var ids = started
+        for city in Set(started.compactMap { neighbourhoodMap.neighbourhoods[$0]?.city }) {
+            ids.formUnion(neighbourhoodMap.neighbourhoodIDs(inCity: city))
+        }
+        let missing = neighbourhoodMap.missingTiles(for: ids, downloaded: streetStore.tiles)
+            .union(streetStore.tilesWithoutPlaces)
+        return missing.sorted { ($0.x, $0.y) < ($1.x, $1.y) }
     }
 
     private func scheduleRetry() {

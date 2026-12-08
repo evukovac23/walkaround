@@ -1,15 +1,25 @@
 import Foundation
 
-/// Downloaded streets and the map tiles they came from, saved as a JSON
+/// Downloaded streets and places and the map tiles they came from, saved as a JSON
 /// file in the app's private Application Support folder.
 final class StreetStore {
     private struct Snapshot: Codable {
         var tiles: [TileKey]
         var streets: [Street]
+        /// Missing in files saved before places were read.
+        var places: [TileKey: [Place]]?
     }
 
     private(set) var streets: [Int64: Street] = [:]
     private(set) var tiles: Set<TileKey> = []
+    private(set) var placesByTile: [TileKey: [Place]] = [:]
+
+    var places: [Place] { placesByTile.values.flatMap { $0 } }
+
+    /// Tiles saved before places were read, to download again.
+    var tilesWithoutPlaces: [TileKey] {
+        tiles.filter { placesByTile[$0] == nil }.sorted { ($0.x, $0.y) < ($1.x, $1.y) }
+    }
 
     private let fileURL: URL
 
@@ -44,18 +54,24 @@ final class StreetStore {
         return needed
     }
 
-    /// Adds the streets of a downloaded tile and saves to disk.
-    func add(_ newStreets: [Street], fromTile tile: TileKey) throws {
-        for street in newStreets {
+    /// Adds the streets and places of a downloaded tile and saves to disk.
+    /// A tile downloaded again replaces what it had before.
+    func add(_ contents: TileContents, fromTile tile: TileKey) throws {
+        if tiles.contains(tile) {
+            streets = streets.filter { $0.value.tile != tile }
+        }
+        for street in contents.streets {
             streets[street.id] = street
         }
         tiles.insert(tile)
+        placesByTile[tile] = contents.places
         try save()
     }
 
     func deleteAll() throws {
         streets = [:]
         tiles = []
+        placesByTile = [:]
         if FileManager.default.fileExists(atPath: fileURL.path) {
             try FileManager.default.removeItem(at: fileURL)
         }
@@ -66,11 +82,12 @@ final class StreetStore {
               let snapshot = try? JSONDecoder().decode(Snapshot.self, from: data)
         else { return }
         tiles = Set(snapshot.tiles)
+        placesByTile = snapshot.places ?? [:]
         streets = Dictionary(snapshot.streets.map { ($0.id, $0) }, uniquingKeysWith: { _, new in new })
     }
 
     private func save() throws {
-        let snapshot = Snapshot(tiles: Array(tiles), streets: Array(streets.values))
+        let snapshot = Snapshot(tiles: Array(tiles), streets: Array(streets.values), places: placesByTile)
         let data = try JSONEncoder().encode(snapshot)
         try LocalFile.write(data, to: fileURL)
     }

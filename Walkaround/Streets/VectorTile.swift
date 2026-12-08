@@ -42,8 +42,8 @@ struct TileKey: Hashable, Codable, CustomStringConvertible {
 }
 
 /// A minimal decoder for Mapbox Vector Tiles (MVT 2.x), the format the
-/// OpenFreeMap tiles use. Only line features are decoded; that is all the
-/// app needs.
+/// OpenFreeMap tiles use. Only point and line features are decoded; that
+/// is all the app needs.
 enum VectorTile {
     struct Layer {
         let name: String
@@ -55,6 +55,8 @@ enum VectorTile {
         let properties: [String: String]
         /// Line strings in tile units (0...extent, may reach a bit beyond).
         let lines: [[(x: Double, y: Double)]]
+        /// Points in tile units, for point features such as place names.
+        var points: [(x: Double, y: Double)] = []
     }
 
     enum DecodingError: Error {
@@ -122,8 +124,8 @@ enum VectorTile {
         for raw in rawFeatures {
             var featureReader = ProtobufReader(data: raw)
             let feature = try decodeRawFeature(&featureReader)
-            // 2 = LINESTRING
-            guard feature.type == 2 else { continue }
+            // 1 = POINT, 2 = LINESTRING
+            guard feature.type == 1 || feature.type == 2 else { continue }
             var properties: [String: String] = [:]
             var i = 0
             while i + 1 < feature.tags.count {
@@ -135,7 +137,12 @@ enum VectorTile {
                 }
                 i += 2
             }
-            features.append(Feature(properties: properties, lines: decodeLines(feature.geometry)))
+            if feature.type == 1 {
+                features.append(Feature(properties: properties, lines: [],
+                                        points: decodePoints(feature.geometry)))
+            } else {
+                features.append(Feature(properties: properties, lines: decodeLines(feature.geometry)))
+            }
         }
         return Layer(name: name, extent: extent, features: features)
     }
@@ -201,6 +208,27 @@ enum VectorTile {
         }
         if current.count >= 2 { lines.append(current) }
         return lines
+    }
+
+    /// Runs the MoveTo commands of a point feature.
+    private static func decodePoints(_ commands: [UInt32]) -> [(x: Double, y: Double)] {
+        var points: [(x: Double, y: Double)] = []
+        var x: Int64 = 0, y: Int64 = 0
+        var i = 0
+        while i < commands.count {
+            let command = commands[i] & 0x7
+            let count = Int(commands[i] >> 3)
+            i += 1
+            guard command == 1 else { break }
+            for _ in 0..<count {
+                guard i + 1 < commands.count else { return points }
+                x += zigzag(UInt64(commands[i]))
+                y += zigzag(UInt64(commands[i + 1]))
+                i += 2
+                points.append((Double(x), Double(y)))
+            }
+        }
+        return points
     }
 
     private static func zigzag(_ n: UInt64) -> Int64 {

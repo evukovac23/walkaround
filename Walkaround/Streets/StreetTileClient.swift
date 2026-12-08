@@ -1,6 +1,6 @@
 import Foundation
 
-/// Reads named streets from OpenFreeMap vector tiles: the same tiles the
+/// Reads named streets and places from OpenFreeMap vector tiles: the same tiles the
 /// map draws, so no other service learns where the user is.
 @MainActor
 final class StreetTileClient {
@@ -33,24 +33,25 @@ final class StreetTileClient {
     /// It changes when OpenFreeMap publishes new data.
     private var tileURLTemplate: String?
 
-    func fetchStreets(in tile: TileKey) async throws -> [Street] {
+    func fetchTile(_ tile: TileKey) async throws -> TileContents {
         do {
-            return try await fetchStreets(in: tile, template: try await currentTemplate())
+            return try await fetchTile(tile, template: try await currentTemplate())
         } catch Failure.badStatus(let code) where code == 404 {
             // The data version may have changed: ask for the current one again.
             tileURLTemplate = nil
-            return try await fetchStreets(in: tile, template: try await currentTemplate())
+            return try await fetchTile(tile, template: try await currentTemplate())
         }
     }
 
-    private func fetchStreets(in tile: TileKey, template: String) async throws -> [Street] {
+    private func fetchTile(_ tile: TileKey, template: String) async throws -> TileContents {
         let path = template
             .replacingOccurrences(of: "{z}", with: String(tile.z))
             .replacingOccurrences(of: "{x}", with: String(tile.x))
             .replacingOccurrences(of: "{y}", with: String(tile.y))
         guard let url = URL(string: path) else { throw Failure.noTileURL }
         let data = try await get(url)
-        return try Self.streets(fromTileData: data, tile: tile)
+        return TileContents(streets: try Self.streets(fromTileData: data, tile: tile),
+                            places: try Self.places(fromTileData: data, tile: tile))
     }
 
     private func currentTemplate() async throws -> String {
@@ -95,6 +96,27 @@ final class StreetTileClient {
             }
         }
         return streets
+    }
+
+    /// Extracts the named places whose point lies inside the tile. Tiles
+    /// repeat places from just beyond their edges; those are skipped so
+    /// each place comes from one tile only.
+    nonisolated static func places(fromTileData data: Data, tile: TileKey) throws -> [Place] {
+        var places: [Place] = []
+        for layer in try VectorTile.decode(data, layers: ["place"]) {
+            let extent = Double(layer.extent)
+            for feature in layer.features {
+                guard let name = feature.properties["name"], !name.isEmpty,
+                      let kind = feature.properties["class"], Place.kinds.contains(kind)
+                else { continue }
+                for point in feature.points
+                where point.x >= 0 && point.y >= 0 && point.x < extent && point.y < extent {
+                    places.append(Place(name: name, kind: kind,
+                                        coordinate: tile.coordinate(tileX: point.x, tileY: point.y, extent: extent)))
+                }
+            }
+        }
+        return places
     }
 
     nonisolated private static func streetKind(_ properties: [String: String]) -> String? {
