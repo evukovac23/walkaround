@@ -2,11 +2,15 @@ import SwiftUI
 
 /// Statistics about walked streets, plus privacy info and data deletion.
 struct ProgressScreen: View {
-    @Bindable var model: AppModel
+    let model: AppModel
 
     @Environment(\.dismiss) private var dismiss
     @State private var summary: ProgressSummary?
     @State private var search = ""
+    @State private var showsAllStreets = false
+
+    /// Streets shown before the list is expanded.
+    static let previewCount = 5
     @State private var confirmDeleteProgress = false
     @State private var confirmDeleteAll = false
 
@@ -17,7 +21,6 @@ struct ProgressScreen: View {
                     overview(summary)
                     streetList(summary)
                 }
-                travelModeSection
                 privacySection
                 dataSection
             }
@@ -72,10 +75,12 @@ struct ProgressScreen: View {
 
     @ViewBuilder
     private func streetList(_ summary: ProgressSummary) -> some View {
-        let streets = search.isEmpty
+        let matching = search.isEmpty
             ? summary.streets
             : summary.streets.filter { $0.name.localizedCaseInsensitiveContains(search) }
-        Section("Streets") {
+        let isCollapsed = search.isEmpty && !showsAllStreets && matching.count > Self.previewCount
+        let streets = isCollapsed ? Array(matching.prefix(Self.previewCount)) : matching
+        Section {
             if streets.isEmpty {
                 Text(summary.streets.isEmpty ? "Start a walk to download the streets around you." : "No matching streets.")
                     .foregroundStyle(.secondary)
@@ -94,30 +99,31 @@ struct ProgressScreen: View {
                             .foregroundStyle(.secondary)
                     }
                     ProgressView(value: street.fraction)
+                    if let completedAt = street.completedAt {
+                        Text("Completed \(completedAt.formatted(.dateTime.day().month().year()))")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
                 }
             }
-        }
-    }
-
-    private var travelModeSection: some View {
-        Section {
-            Toggle(isOn: $model.countsCycling) {
-                Label("Cycling", systemImage: "bicycle")
-            }
-            Toggle(isOn: $model.countsDriving) {
-                Label("Driving", systemImage: "car.fill")
+            if search.isEmpty && matching.count > Self.previewCount {
+                Button(isCollapsed ? "Show all \(matching.count) streets" : "Show fewer") {
+                    withAnimation { showsAllStreets.toggle() }
+                }
             }
         } header: {
-            Text("Also count streets when")
+            Text("Streets")
         } footer: {
-            Text("Walking and running always count. Your iPhone's motion sensors and speed tell walking, cycling and driving apart; buses and trams count as driving. Changes apply from now on.")
+            if isCollapsed {
+                Text("Closest to completion first. Completed streets are at the end of the list.")
+            }
         }
     }
 
     private var privacySection: some View {
         Section("Privacy") {
             Label("No account, no login, no analytics.", systemImage: "person.crop.circle.badge.xmark")
-            Label("Your walks are stored only on this iPhone. The GPS track itself is never saved, only which parts of streets you walked.",
+            Label("Your walks are stored only on this iPhone. The GPS track itself is never saved, only which parts of streets you walked and the day each street was completed.",
                   systemImage: "iphone")
             Label("Streets are read from the same OpenFreeMap map tiles that draw the map. No other service is contacted.",
                   systemImage: "map")
