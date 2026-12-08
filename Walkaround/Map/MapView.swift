@@ -58,6 +58,9 @@ struct MapView: UIViewRepresentable {
     var streetsVersion: Int
     var walkedLines: [[Coordinate]]
     var walkedVersion: Int
+    var sights: [Sight]
+    var visitedSightIDs: Set<String>
+    var sightsVersion: Int
     /// Incremented by the parent to re-center the map on the user.
     var recenterRequest: Int
 
@@ -94,6 +97,7 @@ struct MapView: UIViewRepresentable {
         }
         coordinator.setStreets(streets, version: streetsVersion)
         coordinator.setWalkedLines(walkedLines, version: walkedVersion)
+        coordinator.setSights(sights, visited: visitedSightIDs, version: sightsVersion)
     }
 
     final class Coordinator: NSObject, MLNMapViewDelegate {
@@ -108,6 +112,11 @@ struct MapView: UIViewRepresentable {
         private var walkedVersion = -1
         private var walkedSource: MLNShapeSource?
 
+        private var sights: [Sight] = []
+        private var visitedSightIDs: Set<String> = []
+        private var sightsVersion = -1
+        private var sightsSource: MLNShapeSource?
+
         func setStreets(_ streets: [Street], version: Int) {
             guard version != streetsVersion else { return }
             self.streets = streets
@@ -120,6 +129,14 @@ struct MapView: UIViewRepresentable {
             walkedLines = lines
             walkedVersion = version
             walkedSource?.shape = MapShapes.polylines(lines)
+        }
+
+        func setSights(_ sights: [Sight], visited: Set<String>, version: Int) {
+            guard version != sightsVersion else { return }
+            self.sights = sights
+            visitedSightIDs = visited
+            sightsVersion = version
+            sightsSource?.shape = MapShapes.points(sights, visited: visited)
         }
 
         /// Follow mode set before the first fix can be dropped, leaving the
@@ -165,6 +182,47 @@ struct MapView: UIViewRepresentable {
             walkedLayer.lineCap = NSExpression(forConstantValue: "round")
             walkedLayer.lineJoin = NSExpression(forConstantValue: "round")
             MapShapes.insertBelowLabels(walkedLayer, in: style)
+
+            addSightLayers(to: style, isDark: isDark)
+        }
+
+        /// Sights as orange dots, green once visited, named when zoomed in.
+        private func addSightLayers(to style: MLNStyle, isDark: Bool) {
+            let source = MLNShapeSource(identifier: "walkaround-sights",
+                                        shape: MapShapes.points(sights, visited: visitedSightIDs),
+                                        options: nil)
+            style.addSource(source)
+            sightsSource = source
+
+            let accent = UIColor(named: "AccentColor") ?? .systemGreen
+            let color = NSExpression(
+                forConditional: NSPredicate(format: "visited == YES"),
+                trueExpression: NSExpression(forConstantValue: accent),
+                falseExpression: NSExpression(forConstantValue: UIColor.systemOrange))
+
+            let dots = MLNCircleStyleLayer(identifier: "walkaround-sights", source: source)
+            dots.circleColor = color
+            dots.circleRadius = NSExpression(
+                forMLNInterpolating: .zoomLevelVariable, curveType: .linear, parameters: nil,
+                stops: NSExpression(forConstantValue: [12: 3, 15: 6, 18: 9]))
+            dots.circleStrokeColor = NSExpression(forConstantValue: UIColor.white)
+            dots.circleStrokeWidth = NSExpression(forConstantValue: 2)
+            dots.minimumZoomLevel = 13
+            style.addLayer(dots)
+
+            let names = MLNSymbolStyleLayer(identifier: "walkaround-sight-names", source: source)
+            names.text = NSExpression(forKeyPath: "name")
+            names.textFontNames = NSExpression(forConstantValue: ["Noto Sans Regular"])
+            names.textFontSize = NSExpression(forConstantValue: 12)
+            names.textColor = color
+            names.textHaloColor = NSExpression(forConstantValue: isDark ? UIColor.black : UIColor.white)
+            names.textHaloWidth = NSExpression(forConstantValue: 1.5)
+            names.textAnchor = NSExpression(forConstantValue: "top")
+            names.textOffset = NSExpression(forConstantValue: NSValue(cgVector: CGVector(dx: 0, dy: 0.9)))
+            names.maximumTextWidth = NSExpression(forConstantValue: 8)
+            names.symbolSortKey = NSExpression(forKeyPath: "importance")
+            names.minimumZoomLevel = 16
+            style.addLayer(names)
         }
     }
 }
@@ -180,6 +238,17 @@ enum MapShapes {
     }
 
     /// Line width that grows with zoom so streets stay readable.
+    static func points(_ sights: [Sight], visited: Set<String>) -> MLNShapeCollectionFeature {
+        let features = sights.map { sight -> MLNPointFeature in
+            let feature = MLNPointFeature()
+            feature.coordinate = sight.coordinate.clCoordinate
+            feature.attributes = ["name": sight.name, "visited": visited.contains(sight.id),
+                                  "importance": sight.importance]
+            return feature
+        }
+        return MLNShapeCollectionFeature(shapes: features)
+    }
+
     static func widthByZoom(scale: Double) -> NSExpression {
         let stops: [NSNumber: NSNumber] = [
             12: NSNumber(value: 1.5 * scale),

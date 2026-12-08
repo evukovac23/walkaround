@@ -34,6 +34,14 @@ final class AppModel {
     private(set) var currentMode: TravelMode?
     /// Neighbourhoods and cities just completed, waiting to be shown.
     private(set) var pendingAwards: [Award] = []
+    /// Sights on the device, to draw and list.
+    private(set) var sights: [Sight] = []
+    /// Ids of the visited sights.
+    private(set) var visitedSightIDs: Set<String> = []
+    /// Changes whenever `sights` or `visitedSightIDs` change.
+    private(set) var sightsVersion = 0
+    /// A sight just visited, shown briefly over the map.
+    private(set) var justVisited: Sight?
     var errorMessage: String?
 
     /// Whether streets ridden by bike count. Walking always counts.
@@ -56,6 +64,7 @@ final class AppModel {
     @ObservationIgnored private var isProcessingLocations = false
     @ObservationIgnored private var failedDownloads = 0
     @ObservationIgnored private var retryTask: Task<Void, Never>?
+    @ObservationIgnored private var hideVisitTask: Task<Void, Never>?
     /// Positions of the current walk, kept in memory only so they can be
     /// matched again once the streets around them have been downloaded.
     @ObservationIgnored private var currentWalk: [WalkPoint] = []
@@ -83,6 +92,8 @@ final class AppModel {
         // Streets completed before dates were saved get today's date.
         try? saveCompletedStreets()
         walkedLines = matcher.walkedLines()
+        sights = streetStore.sights
+        visitedSightIDs = Set(progressStore.visitedSights.keys)
         rebuildNeighbourhoods()
         checkAwards()
         Task { await completeNeighbourhoodCoverage() }
@@ -149,6 +160,9 @@ final class AppModel {
                                       isFromSatellites: location.speed >= 0)
                 currentWalk.append(point)
                 walked.formUnion(match(point))
+                if counts(point.mode), point.isPrecise {
+                    visitSights(near: point.coordinate)
+                }
                 currentMode = mode
             }
             record(walked)
@@ -198,6 +212,45 @@ final class AppModel {
     func progressSummary() -> ProgressSummary {
         ProgressSummary(streets: streetStore.streets, matcher: matcher,
                         completedAt: progressStore.completedStreets)
+    }
+
+    /// Sights with their visit dates, nearest unvisited first when the
+    /// position is known, visited ones last.
+    func sightList() -> [SightProgress] {
+        let here = tracker.lastLocation.map { Coordinate($0.coordinate) }
+        return sights
+            .map { sight in
+                SightProgress(sight: sight, visitedAt: progressStore.visitedSights[sight.id],
+                              distance: here.map { Geo.distance($0, sight.coordinate) })
+            }
+            .sorted(by: SightProgress.isOrderedBefore)
+    }
+
+    /// Marks sights within visiting distance as visited.
+    private func visitSights(near coordinate: Coordinate) {
+        for sight in sights
+        where !visitedSightIDs.contains(sight.id)
+            && Geo.distance(coordinate, sight.coordinate) <= Sight.visitDistance {
+            do {
+                try progressStore.markVisited(sight.id)
+            } catch {
+                errorMessage = "Could not save your progress: \(error.localizedDescription)"
+                return
+            }
+            visitedSightIDs.insert(sight.id)
+            sightsVersion += 1
+            showVisit(sight)
+        }
+    }
+
+    private func showVisit(_ sight: Sight) {
+        justVisited = sight
+        hideVisitTask?.cancel()
+        hideVisitTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(4))
+            guard !Task.isCancelled else { return }
+            self?.justVisited = nil
+        }
     }
 
     func neighbourhoodSummary() -> NeighbourhoodSummary {
@@ -308,6 +361,8 @@ final class AppModel {
         }
         currentWalk = []
         pendingAwards = []
+        visitedSightIDs = []
+        sightsVersion += 1
         matcher.resetTrack()
         matcher.rebuild(streets: streetStore.streets.values, walkedCells: [])
         walkedLines = []
@@ -324,6 +379,8 @@ final class AppModel {
         }
         matcher.rebuild(streets: [], walkedCells: [])
         neighbourhoodMap = NeighbourhoodMap()
+        sights = []
+        sightsVersion += 1
         streets = []
         streetsVersion += 1
     }
@@ -375,6 +432,8 @@ final class AppModel {
     private func streetsChanged() {
         streets = Array(streetStore.streets.values)
         streetsVersion += 1
+        sights = streetStore.sights
+        sightsVersion += 1
         matcher.rebuild(streets: streetStore.streets.values, walkedCells: progressStore.walkedCells)
         walkedLines = matcher.walkedLines()
         walkedVersion += 1

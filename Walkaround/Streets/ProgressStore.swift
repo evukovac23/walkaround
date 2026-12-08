@@ -3,7 +3,8 @@ import Foundation
 /// Where streets were walked, saved as JSON in Application Support.
 ///
 /// Only ~5 m grid cells along walked streets are kept (see `WalkGrid`),
-/// plus the day each street, neighbourhood and city was completed. The GPS track itself is never
+/// plus the day each street, neighbourhood and city was completed and
+/// each sight first visited. The GPS track itself is never
 /// written to disk, so the app does not store the route taken.
 final class ProgressStore {
     private struct Snapshot: Codable {
@@ -12,6 +13,8 @@ final class ProgressStore {
         var completedStreets: [String: Date]?
         /// Neighbourhood id, or "city:" + city name, to the time it was completed.
         var completedNeighbourhoods: [String: Date]?
+        /// Sight id to the time it was first visited.
+        var visitedSights: [String: Date]?
         /// Format before version 0.2: "<OSM way id>:<chunk index>".
         var walkedChunks: [String]?
     }
@@ -21,6 +24,8 @@ final class ProgressStore {
     private(set) var completedStreets: [String: Date] = [:]
     /// When each completed neighbourhood and city was completed.
     private(set) var completedNeighbourhoods: [String: Date] = [:]
+    /// When each visited sight was first visited, by sight id.
+    private(set) var visitedSights: [String: Date] = [:]
     /// Progress saved in the old format, waiting to be converted.
     private(set) var legacyChunkIDs: [String] = []
 
@@ -58,6 +63,15 @@ final class ProgressStore {
         try save()
     }
 
+    /// Saves the first visit of a sight. Returns false if it was visited before.
+    @discardableResult
+    func markVisited(_ sightID: String, at date: Date = .now) throws -> Bool {
+        guard visitedSights[sightID] == nil else { return false }
+        visitedSights[sightID] = date
+        try save()
+        return true
+    }
+
     /// Saves the completion time of neighbourhoods and cities. Returns
     /// the ones that were not completed before.
     func markNeighbourhoodsCompleted(_ keys: some Sequence<String>, at date: Date = .now) throws -> [String] {
@@ -81,6 +95,7 @@ final class ProgressStore {
         walkedCells = []
         completedStreets = [:]
         completedNeighbourhoods = [:]
+        visitedSights = [:]
         legacyChunkIDs = []
         if FileManager.default.fileExists(atPath: fileURL.path) {
             try FileManager.default.removeItem(at: fileURL)
@@ -94,13 +109,15 @@ final class ProgressStore {
         walkedCells = Set(snapshot.walkedCells ?? [])
         completedStreets = snapshot.completedStreets ?? [:]
         completedNeighbourhoods = snapshot.completedNeighbourhoods ?? [:]
+        visitedSights = snapshot.visitedSights ?? [:]
         legacyChunkIDs = snapshot.walkedChunks ?? []
     }
 
     private func save() throws {
         let data = try JSONEncoder().encode(Snapshot(walkedCells: walkedCells.sorted(),
                                                    completedStreets: completedStreets,
-                                                   completedNeighbourhoods: completedNeighbourhoods))
+                                                   completedNeighbourhoods: completedNeighbourhoods,
+                                                   visitedSights: visitedSights))
         try LocalFile.write(data, to: fileURL)
     }
 }

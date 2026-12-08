@@ -14,10 +14,18 @@ struct ContentView: View {
                     streetsVersion: model.streetsVersion,
                     walkedLines: model.walkedLines,
                     walkedVersion: model.walkedVersion,
+                    sights: model.sights,
+                    visitedSightIDs: model.visitedSightIDs,
+                    sightsVersion: model.sightsVersion,
                     recenterRequest: recenterRequest)
                 .ignoresSafeArea()
 
             VStack(spacing: 12) {
+                if let sight = model.justVisited {
+                    StatusChip(text: "Visited \(sight.name)", systemImage: sight.symbol)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
+
                 if model.isDownloading {
                     StatusChip(text: "Downloading streets…", showsProgress: true)
                 } else if model.isWaitingForStreetServer {
@@ -77,6 +85,8 @@ struct ContentView: View {
             }
         }
         .animation(.easeInOut, value: model.pendingAwards.first?.id)
+        .animation(.easeInOut, value: model.justVisited?.id)
+        .sensoryFeedback(.success, trigger: model.justVisited?.id) { _, new in new != nil }
         .onAppear { tracker.requestPermission() }
         .sheet(isPresented: $showsProgress) {
             ProgressScreen(model: model)

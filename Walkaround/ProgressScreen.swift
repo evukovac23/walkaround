@@ -13,6 +13,8 @@ struct ProgressScreen: View {
     @State private var showsAllNeighbourhoods = false
     @State private var shownAward: Award?
     @State private var streetToReset: StreetProgress?
+    @State private var sights: [SightProgress] = []
+    @State private var showsAllSights = false
 
     /// Streets shown before the list is expanded.
     static let previewCount = 5
@@ -24,6 +26,9 @@ struct ProgressScreen: View {
                     overview(summary)
                     if let neighbourhoods, search.isEmpty {
                         neighbourhoodList(neighbourhoods)
+                    }
+                    if search.isEmpty {
+                        sightList()
                     }
                     streetList(summary)
                 }
@@ -79,6 +84,60 @@ struct ProgressScreen: View {
         summary = model.progressSummary()
         neighbourhoods = model.neighbourhoodSummary()
         awards = model.awards()
+        sights = model.sightList()
+    }
+
+    @ViewBuilder
+    private func sightList() -> some View {
+        let visitedCount = sights.filter { $0.visitedAt != nil }.count
+        let isCollapsed = !showsAllSights && sights.count > Self.previewCount
+        let shown = isCollapsed ? Array(sights.prefix(Self.previewCount)) : sights
+        Section {
+            if sights.isEmpty {
+                Text("Sights appear once the streets around them are downloaded.")
+                    .foregroundStyle(.secondary)
+            } else {
+                HStack {
+                    Image(systemName: "star.fill")
+                        .foregroundStyle(.orange)
+                    Text("\(visitedCount) of \(sights.count) sights visited")
+                        .font(.headline)
+                }
+            }
+            ForEach(shown) { item in
+                HStack(spacing: 12) {
+                    Image(systemName: item.sight.symbol)
+                        .foregroundStyle(item.visitedAt == nil ? Color.orange : Color.accentColor)
+                        .frame(width: 24)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(item.sight.name)
+                        if let visitedAt = item.visitedAt {
+                            Text("Visited \(visitedAt.formatted(.dateTime.day().month().year()))")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        } else if let distance = item.distance {
+                            Text("\(Self.distance(distance.rounded())) away")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    Spacer()
+                    if item.visitedAt != nil {
+                        Image(systemName: "checkmark.circle.fill")
+                            .foregroundStyle(.tint)
+                    }
+                }
+            }
+            if sights.count > Self.previewCount {
+                Button(isCollapsed ? "Show all \(sights.count) sights" : "Show fewer") {
+                    withAnimation { showsAllSights.toggle() }
+                }
+            }
+        } header: {
+            Text("Sights")
+        } footer: {
+            Text("Castles and palaces, museums, theatres, monuments, cathedrals and other landmarks from OpenStreetMap. Walk within \(Int(Sight.visitDistance)) m of one to visit it. Nearest unvisited sights first.")
+        }
     }
 
     @ViewBuilder
