@@ -19,6 +19,8 @@ struct ContentView: View {
             VStack(spacing: 12) {
                 if model.isDownloading {
                     StatusChip(text: "Downloading streets…", showsProgress: true)
+                } else if model.isWaitingForStreetServer {
+                    StatusChip(text: "Street server is busy. Trying again soon – your walk is still recorded.")
                 }
 
                 if tracker.isDenied {

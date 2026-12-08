@@ -29,6 +29,7 @@ struct OverpassClient {
     var endpoints = [
         URL(string: "https://overpass-api.de/api/interpreter")!,
         URL(string: "https://overpass.private.coffee/api/interpreter")!,
+        URL(string: "https://overpass.kumi.systems/api/interpreter")!,
     ]
     var session = URLSession(configuration: .ephemeral)
 
@@ -69,7 +70,7 @@ struct OverpassClient {
             .map { String(format: "%.6f", $0) }
             .joined(separator: ",")
         return """
-        [out:json][timeout:60];
+        [out:json][timeout:30];
         way["highway"~"^(\(types))$"]["name"](\(bbox));
         out tags geom;
         """

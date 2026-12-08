@@ -10,8 +10,11 @@ final class AppModel {
     static let downloadRadius: Double = 1000
     /// A new download starts when the user gets this close to the edge.
     static let downloadMargin: Double = 300
-    /// Wait this long before retrying a failed download.
-    static let retryDelay: TimeInterval = 60
+    /// Public street servers are often busy. Failed downloads are retried
+    /// with exponential backoff: 15 s, 30 s, 1 min, … up to 5 min.
+    static func retryDelay(afterFailures failures: Int) -> TimeInterval {
+        min(300, 15 * pow(2, Double(max(0, failures - 1))))
+    }
 
     let tracker = LocationTracker()
 
@@ -23,13 +26,16 @@ final class AppModel {
     /// Changes whenever `walkedLines` changes.
     private(set) var walkedVersion = 0
     private(set) var isDownloading = false
+    /// A download failed and another attempt is scheduled.
+    private(set) var isWaitingForStreetServer = false
     var errorMessage: String?
 
     @ObservationIgnored private let streetStore = StreetStore()
     @ObservationIgnored private let progressStore = ProgressStore()
     @ObservationIgnored private let matcher: StreetMatcher
     @ObservationIgnored private let overpass = OverpassClient()
-    @ObservationIgnored private var lastFailedDownload: Date?
+    @ObservationIgnored private var failedDownloads = 0
+    @ObservationIgnored private var retryTask: Task<Void, Never>?
     /// Positions of the current walk, kept in memory only so they can be
     /// matched again once the streets around them have been downloaded.
     @ObservationIgnored private var currentWalk: [(coordinate: Coordinate, time: Date)] = []
@@ -51,6 +57,7 @@ final class AppModel {
         if tracker.isTracking {
             tracker.stopTracking()
             currentWalk = []
+            cancelRetry()
         } else {
             currentWalk = []
             matcher.resetTrack()
@@ -131,12 +138,9 @@ final class AppModel {
 
     /// Downloads the streets around the user if they are not on the device yet.
     func downloadStreetsIfNeeded(around coordinate: Coordinate) {
-        guard !isDownloading,
+        guard !isDownloading, retryTask == nil,
               !streetStore.covers(coordinate, margin: Self.downloadMargin)
         else { return }
-        if let lastFailedDownload, Date().timeIntervalSince(lastFailedDownload) < Self.retryDelay {
-            return
-        }
         Task { await downloadStreets(around: coordinate) }
     }
 
@@ -156,11 +160,34 @@ final class AppModel {
             walkedLines = matcher.walkedLines(progressStore.walkedChunks)
             walkedVersion += 1
             rematchCurrentWalk()
-            lastFailedDownload = nil
+            failedDownloads = 0
+            isWaitingForStreetServer = false
         } catch {
-            lastFailedDownload = Date()
-            errorMessage = "Could not download streets: \(error.localizedDescription)"
+            // No alert: the walk keeps being recorded in memory and is
+            // matched as soon as a later attempt succeeds.
+            failedDownloads += 1
+            isWaitingForStreetServer = true
+            scheduleRetry()
         }
+    }
+
+    private func scheduleRetry() {
+        let delay = Self.retryDelay(afterFailures: failedDownloads)
+        retryTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(delay))
+            guard let self, !Task.isCancelled else { return }
+            self.retryTask = nil
+            self.isWaitingForStreetServer = false
+            guard self.tracker.isTracking, let location = self.tracker.lastLocation else { return }
+            self.downloadStreetsIfNeeded(around: Coordinate(location.coordinate))
+        }
+    }
+
+    private func cancelRetry() {
+        retryTask?.cancel()
+        retryTask = nil
+        failedDownloads = 0
+        isWaitingForStreetServer = false
     }
 }
 
