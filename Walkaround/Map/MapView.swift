@@ -10,6 +10,45 @@ enum MapStyle {
     static func url(for colorScheme: ColorScheme) -> URL {
         colorScheme == .dark ? dark : light
     }
+
+    /// The dark style is almost black. These lift it to a softer dark
+    /// gray, closer to Apple Maps, keeping roads and buildings readable.
+    private static let darkOverrides: [String: UIColor] = [
+        "background": UIColor(white: 0.17, alpha: 1),
+        "landcover_ice_shelf": UIColor(white: 0.17, alpha: 1),
+        "landuse_residential": UIColor(white: 0.19, alpha: 1),
+        "landcover_wood": UIColor(red: 0.18, green: 0.23, blue: 0.19, alpha: 1),
+        "landuse_park": UIColor(red: 0.18, green: 0.23, blue: 0.19, alpha: 1),
+        "water": UIColor(red: 0.13, green: 0.18, blue: 0.24, alpha: 1),
+        "waterway": UIColor(red: 0.13, green: 0.18, blue: 0.24, alpha: 1),
+        "building": UIColor(white: 0.24, alpha: 1),
+        "road_area_pier": UIColor(white: 0.17, alpha: 1),
+        "road_pier": UIColor(white: 0.17, alpha: 1),
+        "highway_path": UIColor(white: 0.30, alpha: 1),
+        "highway_minor": UIColor(white: 0.31, alpha: 1),
+        "highway_major_inner": UIColor(white: 0.34, alpha: 1),
+        "highway_major_subtle": UIColor(white: 0.34, alpha: 1),
+        "highway_motorway_subtle": UIColor(white: 0.34, alpha: 1),
+        "railway": UIColor(white: 0.30, alpha: 1),
+        "railway_minor": UIColor(white: 0.30, alpha: 1),
+        "railway_transit": UIColor(white: 0.30, alpha: 1),
+        "railway_dashline": UIColor(white: 0.17, alpha: 1),
+        "railway_minor_dashline": UIColor(white: 0.17, alpha: 1),
+        "railway_transit_dashline": UIColor(white: 0.17, alpha: 1),
+    ]
+
+    /// Applies `darkOverrides` to a freshly loaded dark style.
+    static func brightenDarkStyle(_ style: MLNStyle) {
+        for (identifier, color) in darkOverrides {
+            let value = NSExpression(forConstantValue: color)
+            switch style.layer(withIdentifier: identifier) {
+            case let layer as MLNBackgroundStyleLayer: layer.backgroundColor = value
+            case let layer as MLNFillStyleLayer: layer.fillColor = value
+            case let layer as MLNLineStyleLayer: layer.lineColor = value
+            default: break
+            }
+        }
+    }
 }
 
 /// SwiftUI wrapper around MapLibre's MLNMapView that draws the
@@ -102,7 +141,10 @@ struct MapView: UIViewRepresentable {
             streetsSource = source
 
             let layer = MLNLineStyleLayer(identifier: "walkaround-streets", source: source)
-            let isDark = mapView.traitCollection.userInterfaceStyle == .dark
+            let isDark = mapView.styleURL == MapStyle.dark
+            if isDark {
+                MapStyle.brightenDarkStyle(style)
+            }
             layer.lineColor = NSExpression(forConstantValue: UIColor.systemGray)
             layer.lineOpacity = NSExpression(forConstantValue: isDark ? 0.6 : 0.45)
             layer.lineWidth = MapShapes.widthByZoom(scale: 1)
