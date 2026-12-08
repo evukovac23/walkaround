@@ -60,16 +60,12 @@ struct ContentView: View {
                 }
             }
             .padding()
-            // The map style is always light, so controls drawn over it
-            // stay light too. Sheets still follow the system appearance.
-            .environment(\.colorScheme, .light)
         }
         .overlay(alignment: .topLeading) {
             MapButton(systemImage: "gearshape.fill", accessibilityLabel: "Settings") {
                 showsSettings = true
             }
             .padding(.leading)
-            .environment(\.colorScheme, .light)
         }
         .onAppear { tracker.requestPermission() }
         .sheet(isPresented: $showsProgress) {

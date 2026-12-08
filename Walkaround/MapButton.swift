@@ -1,7 +1,8 @@
 import SwiftUI
 
-/// A square icon button that floats over the map, the same height as
-/// the large Start walk button. Uses Liquid Glass where available.
+/// A round icon button that floats over the map, the same height as
+/// the large Start walk button. It has a solid background and a shadow
+/// so it stands out from the map in light and dark mode.
 struct MapButton: View {
     let systemImage: String
     let accessibilityLabel: String
@@ -15,25 +16,21 @@ struct MapButton: View {
                 .font(.system(size: 19, weight: .semibold))
                 .foregroundStyle(.tint)
                 .frame(width: Self.size, height: Self.size)
-                .contentShape(.rect)
+                .background(Color(.tertiarySystemBackground), in: Circle())
+                .overlay(Circle().strokeBorder(Color(.separator), lineWidth: 0.5))
+                .shadow(color: .black.opacity(0.2), radius: 8, y: 3)
+                .contentShape(Circle())
         }
-        .buttonStyle(.plain)
-        .modifier(MapButtonBackground())
+        .buttonStyle(MapButtonStyle())
         .accessibilityLabel(accessibilityLabel)
     }
 }
 
-private struct MapButtonBackground: ViewModifier {
-    private let shape = RoundedRectangle(cornerRadius: MapButton.size / 2, style: .continuous)
-
-    func body(content: Content) -> some View {
-        if #available(iOS 26, *) {
-            content.glassEffect(.regular.interactive(), in: shape)
-        } else {
-            content
-                .background(.regularMaterial, in: shape)
-                .overlay(shape.strokeBorder(.separator.opacity(0.5), lineWidth: 0.5))
-                .shadow(color: .black.opacity(0.12), radius: 6, y: 2)
-        }
+/// Shrinks the button slightly while it is pressed.
+private struct MapButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.92 : 1)
+            .animation(.spring(duration: 0.2), value: configuration.isPressed)
     }
 }
