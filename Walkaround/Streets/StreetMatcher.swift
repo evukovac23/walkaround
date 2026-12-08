@@ -44,8 +44,8 @@ final class StreetMatcher {
     /// the user may have taken a tram or lost GPS.
     static let maxGapDistance = 80.0
     static let maxGapDuration: TimeInterval = 60
-    /// When the walking direction is known, a chunk must run within this
-    /// angle of it. This keeps side streets from filling in at crossings.
+    /// A chunk must run within this angle of the walking direction. This
+    /// keeps side streets from filling in at crossings.
     static let maxHeadingDifference = 50.0
     /// Moves shorter than this (meters) are too noisy to give a direction.
     static let minHeadingDistance = 5.0
@@ -125,6 +125,9 @@ final class StreetMatcher {
             }
         }
         previous = (coordinate, time)
+        // Without a walking direction any nearby street would match,
+        // including side streets at a crossing. Wait for the next fix.
+        guard let heading else { return [] }
 
         let minCosine = cos(Self.maxHeadingDifference * .pi / 180)
         var walked = Set<Int>()
@@ -133,14 +136,12 @@ final class StreetMatcher {
                 let chunk = chunks[i]
                 guard Geo.distance(from: sample, toSegment: chunk.start, chunk.end) <= Self.matchDistance
                 else { continue }
-                if let heading {
-                    let direction = Self.vector(from: chunk.start, to: chunk.end)
-                    let dot = heading.x * direction.x + heading.y * direction.y
-                    let lengths = (heading.x * heading.x + heading.y * heading.y).squareRoot()
-                        * (direction.x * direction.x + direction.y * direction.y).squareRoot()
-                    // Either direction along the street counts.
-                    guard lengths > 0, abs(dot) / lengths >= minCosine else { continue }
-                }
+                let direction = Self.vector(from: chunk.start, to: chunk.end)
+                let dot = heading.x * direction.x + heading.y * direction.y
+                let lengths = (heading.x * heading.x + heading.y * heading.y).squareRoot()
+                    * (direction.x * direction.x + direction.y * direction.y).squareRoot()
+                // Either direction along the street counts.
+                guard lengths > 0, abs(dot) / lengths >= minCosine else { continue }
                 walked.insert(i)
             }
         }
