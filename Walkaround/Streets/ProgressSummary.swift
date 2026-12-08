@@ -31,15 +31,16 @@ struct ProgressSummary {
     var startedCount: Int { streets.filter { $0.walkedLength > 0 }.count }
     var completedCount: Int { streets.filter(\.isCompleted).count }
 
-    init(streets: [Int64: Street], chunksByStreet: [Int64: [StreetChunk]], walked: Set<String>) {
+    init(streets: [Int64: Street], matcher: StreetMatcher) {
         var totals: [String: (total: Double, walked: Double)] = [:]
-        for (streetID, chunks) in chunksByStreet {
+        for (streetID, indices) in matcher.chunkIndicesByStreet {
             guard let name = streets[streetID]?.name else { continue }
             var entry = totals[name] ?? (0, 0)
-            for chunk in chunks {
-                entry.total += chunk.length
-                if walked.contains(chunk.id) {
-                    entry.walked += chunk.length
+            for index in indices {
+                let length = matcher.chunks[index].length
+                entry.total += length
+                if matcher.walkedChunks.contains(index) {
+                    entry.walked += length
                 }
             }
             totals[name] = entry

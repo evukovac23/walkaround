@@ -42,8 +42,9 @@ final class AppModel {
 
     init() {
         streets = Array(streetStore.streets.values)
-        matcher = StreetMatcher(streets: streetStore.streets.values)
-        walkedLines = matcher.walkedLines(progressStore.walkedChunks)
+        matcher = StreetMatcher(streets: streetStore.streets.values, walkedCells: progressStore.walkedCells)
+        migrateLegacyProgress()
+        walkedLines = matcher.walkedLines()
         tracker.onLocations = { [weak self] locations in
             MainActor.assumeIsolated {
                 self?.handle(locations)
@@ -67,7 +68,7 @@ final class AppModel {
 
     private func handle(_ locations: [CLLocation]) {
         guard tracker.isTracking, let newest = locations.last else { return }
-        var walked = Set<String>()
+        var walked = Set<Int>()
         for location in locations {
             let coordinate = Coordinate(location.coordinate)
             currentWalk.append((coordinate, location.timestamp))
@@ -78,13 +79,14 @@ final class AppModel {
     }
 
     /// Saves newly walked chunks and refreshes the walked lines.
-    private func record(_ walked: Set<String>) {
-        guard !walked.isEmpty else { return }
+    private func record(_ walked: Set<Int>) {
+        let new = walked.subtracting(matcher.walkedChunks)
+        guard !new.isEmpty else { return }
+        let cells = matcher.markWalked(new)
+        walkedLines = matcher.walkedLines()
+        walkedVersion += 1
         do {
-            let new = try progressStore.add(walked)
-            guard !new.isEmpty else { return }
-            walkedLines = matcher.walkedLines(progressStore.walkedChunks)
-            walkedVersion += 1
+            try progressStore.add(cells)
         } catch {
             errorMessage = "Could not save your progress: \(error.localizedDescription)"
         }
@@ -93,7 +95,7 @@ final class AppModel {
     /// Matches the current walk again, e.g. after new streets arrived.
     private func rematchCurrentWalk() {
         matcher.resetTrack()
-        var walked = Set<String>()
+        var walked = Set<Int>()
         for point in currentWalk {
             walked.formUnion(matcher.match(point.coordinate, at: point.time))
         }
@@ -103,9 +105,24 @@ final class AppModel {
     // MARK: - Progress
 
     func progressSummary() -> ProgressSummary {
-        ProgressSummary(streets: streetStore.streets,
-                        chunksByStreet: matcher.chunksByStreet,
-                        walked: progressStore.walkedChunks)
+        ProgressSummary(streets: streetStore.streets, matcher: matcher)
+    }
+
+    /// Converts progress saved by version 0.1, which referred to
+    /// OpenStreetMap way ids, into walked grid cells.
+    private func migrateLegacyProgress() {
+        let legacy = progressStore.legacyChunkIDs
+        guard !legacy.isEmpty else { return }
+        var walked = Set<Int>()
+        for id in legacy {
+            let parts = id.split(separator: ":")
+            guard parts.count == 2, let streetID = Int64(parts[0]), let index = Int(parts[1]),
+                  let indices = matcher.chunkIndicesByStreet[streetID], indices.indices.contains(index)
+            else { continue }
+            walked.insert(indices[index])
+        }
+        let cells = matcher.markWalked(walked)
+        try? progressStore.finishMigration(with: cells)
     }
 
     /// Forgets all walked streets but keeps the downloaded streets.
@@ -117,6 +134,7 @@ final class AppModel {
         }
         currentWalk = []
         matcher.resetTrack()
+        matcher.rebuild(streets: streetStore.streets.values, walkedCells: [])
         walkedLines = []
         walkedVersion += 1
     }
@@ -129,7 +147,7 @@ final class AppModel {
         } catch {
             errorMessage = "Could not delete downloaded streets: \(error.localizedDescription)"
         }
-        matcher.rebuild(streets: [])
+        matcher.rebuild(streets: [], walkedCells: [])
         streets = []
         streetsVersion += 1
     }
@@ -155,9 +173,8 @@ final class AppModel {
             try streetStore.add(downloaded, downloadedFor: area)
             streets = Array(streetStore.streets.values)
             streetsVersion += 1
-            matcher.rebuild(streets: streetStore.streets.values)
-            // Chunk ids are stable, so lines also refresh for re-downloaded streets.
-            walkedLines = matcher.walkedLines(progressStore.walkedChunks)
+            matcher.rebuild(streets: streetStore.streets.values, walkedCells: progressStore.walkedCells)
+            walkedLines = matcher.walkedLines()
             walkedVersion += 1
             rematchCurrentWalk()
             failedDownloads = 0

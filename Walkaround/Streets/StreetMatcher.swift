@@ -3,9 +3,8 @@ import Foundation
 /// A short piece of a street. Streets are cut into chunks so that partly
 /// walked streets fill in gradually.
 struct StreetChunk: Hashable {
-    /// Stable id: "<way id>:<chunk index>".
-    let id: String
     let streetID: Int64
+    /// Position of the chunk along its street.
     let index: Int
     let start: Coordinate
     let end: Coordinate
@@ -16,8 +15,7 @@ enum StreetChunker {
     /// Chunks are at most this long, in meters.
     static let maxChunkLength = 20.0
 
-    /// Cuts a street into consecutive chunks. The result depends only on
-    /// the street's geometry, so chunk ids stay the same between launches.
+    /// Cuts a street into consecutive chunks.
     static func chunks(for street: Street) -> [StreetChunk] {
         var result: [StreetChunk] = []
         for (a, b) in zip(street.points, street.points.dropFirst()) {
@@ -27,8 +25,7 @@ enum StreetChunker {
             for piece in 0..<pieces {
                 let start = Geo.interpolate(a, b, Double(piece) / Double(pieces))
                 let end = Geo.interpolate(a, b, Double(piece + 1) / Double(pieces))
-                let index = result.count
-                result.append(StreetChunk(id: "\(street.id):\(index)", streetID: street.id, index: index,
+                result.append(StreetChunk(streetID: street.id, index: result.count,
                                           start: start, end: end, length: length / Double(pieces)))
             }
         }
@@ -36,7 +33,8 @@ enum StreetChunker {
     }
 }
 
-/// Matches walked positions to street chunks.
+/// Matches walked positions to street chunks and keeps track of which
+/// chunks are walked.
 final class StreetMatcher {
     /// A chunk counts as walked when a position comes this close, in meters.
     static let matchDistance = 20.0
@@ -57,28 +55,38 @@ final class StreetMatcher {
         let y: Int
     }
 
-    /// Grid cell size in degrees (about 55 m north–south).
+    /// Lookup grid cell size in degrees (about 55 m north–south).
     private static let cellSize = 0.0005
 
-    private(set) var chunksByStreet: [Int64: [StreetChunk]] = [:]
-    private var chunks: [StreetChunk] = []
+    private(set) var chunks: [StreetChunk] = []
+    /// Indices into `chunks`, per street, in order along the street.
+    private(set) var chunkIndicesByStreet: [Int64: [Int]] = [:]
+    /// Indices into `chunks` of the walked chunks.
+    private(set) var walkedChunks: Set<Int> = []
     private var grid: [Cell: [Int]] = [:]
     private var previous: (coordinate: Coordinate, time: Date)?
 
-    init<S: Sequence>(streets: S) where S.Element == Street {
-        rebuild(streets: streets)
+    init<S: Sequence>(streets: S, walkedCells: Set<Int64>) where S.Element == Street {
+        rebuild(streets: streets, walkedCells: walkedCells)
     }
 
-    func rebuild<S: Sequence>(streets: S) where S.Element == Street {
-        chunksByStreet = [:]
+    /// Re-cuts all streets into chunks and works out which are walked.
+    func rebuild<S: Sequence>(streets: S, walkedCells: Set<Int64>) where S.Element == Street {
         chunks = []
+        chunkIndicesByStreet = [:]
+        walkedChunks = []
         grid = [:]
         for street in streets {
-            let streetChunks = StreetChunker.chunks(for: street)
-            chunksByStreet[street.id] = streetChunks
-            for chunk in streetChunks {
+            var indices: [Int] = []
+            for chunk in StreetChunker.chunks(for: street) {
+                indices.append(chunks.count)
                 insert(chunk)
             }
+            chunkIndicesByStreet[street.id] = indices
+        }
+        for (index, chunk) in chunks.enumerated()
+        where WalkGrid.isWalked(from: chunk.start, to: chunk.end, walkedCells: walkedCells) {
+            walkedChunks.insert(index)
         }
     }
 
@@ -87,8 +95,18 @@ final class StreetMatcher {
         previous = nil
     }
 
-    /// Returns the ids of all chunks walked by moving to `coordinate`.
-    func match(_ coordinate: Coordinate, at time: Date) -> Set<String> {
+    /// Marks chunks as walked and returns the grid cells to save for them.
+    func markWalked(_ indices: Set<Int>) -> Set<Int64> {
+        walkedChunks.formUnion(indices)
+        var cells = Set<Int64>()
+        for index in indices {
+            cells.formUnion(WalkGrid.cells(from: chunks[index].start, to: chunks[index].end))
+        }
+        return cells
+    }
+
+    /// Returns the indices of all chunks walked by moving to `coordinate`.
+    func match(_ coordinate: Coordinate, at time: Date) -> Set<Int> {
         var samples = [coordinate]
         var heading: (x: Double, y: Double)?
         if let previous {
@@ -109,7 +127,7 @@ final class StreetMatcher {
         previous = (coordinate, time)
 
         let minCosine = cos(Self.maxHeadingDifference * .pi / 180)
-        var walked = Set<String>()
+        var walked = Set<Int>()
         for sample in samples {
             for i in grid[Self.cell(for: sample)] ?? [] {
                 let chunk = chunks[i]
@@ -123,10 +141,29 @@ final class StreetMatcher {
                     // Either direction along the street counts.
                     guard lengths > 0, abs(dot) / lengths >= minCosine else { continue }
                 }
-                walked.insert(chunk.id)
+                walked.insert(i)
             }
         }
         return walked
+    }
+
+    /// Joins consecutive walked chunks of each street into polylines for drawing.
+    func walkedLines() -> [[Coordinate]] {
+        var lines: [[Coordinate]] = []
+        for indices in chunkIndicesByStreet.values {
+            var current: [Coordinate] = []
+            for index in indices {
+                if walkedChunks.contains(index) {
+                    if current.isEmpty { current.append(chunks[index].start) }
+                    current.append(chunks[index].end)
+                } else if !current.isEmpty {
+                    lines.append(current)
+                    current = []
+                }
+            }
+            if !current.isEmpty { lines.append(current) }
+        }
+        return lines
     }
 
     /// East/north offset in meters from `a` to `b`.
@@ -153,26 +190,5 @@ final class StreetMatcher {
 
     private static func cell(for c: Coordinate) -> Cell {
         Cell(x: Int((c.lon / cellSize).rounded(.down)), y: Int((c.lat / cellSize).rounded(.down)))
-    }
-}
-
-extension StreetMatcher {
-    /// Joins consecutive walked chunks of each street into polylines for drawing.
-    func walkedLines(_ walked: Set<String>) -> [[Coordinate]] {
-        var lines: [[Coordinate]] = []
-        for streetChunks in chunksByStreet.values {
-            var current: [Coordinate] = []
-            for chunk in streetChunks {
-                if walked.contains(chunk.id) {
-                    if current.isEmpty { current.append(chunk.start) }
-                    current.append(chunk.end)
-                } else if !current.isEmpty {
-                    lines.append(current)
-                    current = []
-                }
-            }
-            if !current.isEmpty { lines.append(current) }
-        }
-        return lines
     }
 }
