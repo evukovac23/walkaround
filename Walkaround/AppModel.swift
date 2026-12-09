@@ -322,6 +322,23 @@ final class AppModel {
         try? progressStore.finishMigration(with: cells)
     }
 
+    /// Fills in every street with this name, for streets walked before
+    /// the app was installed or while it was not recording.
+    func markStreetWalked(named name: String) {
+        let target = Set(streetStore.streets.values.filter { $0.name == name }.map(\.id))
+        let indices = Set(target.flatMap { matcher.chunkIndicesByStreet[$0] ?? [] })
+        let cells = matcher.markWalked(indices)
+        do {
+            try progressStore.add(cells)
+            try saveCompletedStreets()
+        } catch {
+            errorMessage = "Could not save your progress: \(error.localizedDescription)"
+        }
+        walkedLines = matcher.walkedLines()
+        walkedVersion += 1
+        checkAwards()
+    }
+
     /// Forgets the walked parts of every street with this name, e.g. after
     /// GPS drift filled it in. Crossing streets keep their progress.
     func resetStreet(named name: String) {

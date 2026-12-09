@@ -257,6 +257,15 @@ struct ProgressScreen: View {
                             .foregroundStyle(.secondary)
                     }
                 }
+                .swipeActions(edge: .leading) {
+                    if street.fraction < 1 {
+                        Button("Walked", systemImage: "checkmark") {
+                            model.markStreetWalked(named: street.name)
+                            withAnimation { reload() }
+                        }
+                        .tint(.accentColor)
+                    }
+                }
                 .swipeActions {
                     if street.walkedLength > 0 {
                         Button("Reset") { streetToReset = street }
@@ -273,7 +282,7 @@ struct ProgressScreen: View {
             Text("Streets")
         } footer: {
             if isCollapsed {
-                Text("Closest to completion first. Completed streets are at the end of the list. Swipe left on a street to reset it.")
+                Text("Closest to completion first. Completed streets are at the end of the list. Swipe right on a street you already walked to fill it in, or left to reset it.")
             }
         }
     }
