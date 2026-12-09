@@ -352,6 +352,25 @@ final class AppModel {
         walkedVersion += 1
     }
 
+    /// The walked streets as a file to keep outside the app.
+    func exportProgress() throws -> Data {
+        try progressStore.exportData()
+    }
+
+    /// Adds the progress of an exported file to the current progress.
+    func importProgress(_ data: Data) throws {
+        try progressStore.merge(exported: data)
+        currentWalk = []
+        matcher.resetTrack()
+        matcher.rebuild(streets: streetStore.streets.values, walkedCells: progressStore.walkedCells)
+        walkedLines = matcher.walkedLines()
+        walkedVersion += 1
+        visitedSightIDs = Set(progressStore.visitedSights.keys)
+        sightsVersion += 1
+        // Awards already earned come with the file, so none pop up again.
+        checkAwards()
+    }
+
     /// Forgets all walked streets but keeps the downloaded streets.
     func deleteProgress() {
         do {

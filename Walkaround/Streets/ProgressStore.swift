@@ -91,6 +91,34 @@ final class ProgressStore {
         try save()
     }
 
+    /// The saved progress as a file the user can keep outside the app.
+    func exportData() throws -> Data {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        encoder.dateEncodingStrategy = .iso8601
+        return try encoder.encode(snapshot())
+    }
+
+    /// Adds progress from an exported file to what is already saved.
+    /// Nothing is lost: cells are united and the earliest date wins.
+    func merge(exported data: Data) throws {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        guard let imported = try? decoder.decode(Snapshot.self, from: data),
+              imported.walkedCells != nil
+        else { throw ImportError.notProgressFile }
+        walkedCells.formUnion(imported.walkedCells ?? [])
+        completedStreets.merge(imported.completedStreets ?? [:], uniquingKeysWith: min)
+        completedNeighbourhoods.merge(imported.completedNeighbourhoods ?? [:], uniquingKeysWith: min)
+        visitedSights.merge(imported.visitedSights ?? [:], uniquingKeysWith: min)
+        try save()
+    }
+
+    enum ImportError: LocalizedError {
+        case notProgressFile
+        var errorDescription: String? { "This is not a Walkaround progress file." }
+    }
+
     func deleteAll() throws {
         walkedCells = []
         completedStreets = [:]
@@ -113,11 +141,15 @@ final class ProgressStore {
         legacyChunkIDs = snapshot.walkedChunks ?? []
     }
 
+    private func snapshot() -> Snapshot {
+        Snapshot(walkedCells: walkedCells.sorted(),
+                 completedStreets: completedStreets,
+                 completedNeighbourhoods: completedNeighbourhoods,
+                 visitedSights: visitedSights)
+    }
+
     private func save() throws {
-        let data = try JSONEncoder().encode(Snapshot(walkedCells: walkedCells.sorted(),
-                                                   completedStreets: completedStreets,
-                                                   completedNeighbourhoods: completedNeighbourhoods,
-                                                   visitedSights: visitedSights))
+        let data = try JSONEncoder().encode(snapshot())
         try LocalFile.write(data, to: fileURL)
     }
 }
