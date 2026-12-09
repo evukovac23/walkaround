@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct ContentView: View {
-    @State private var model = AppModel()
+    @State private var model = AppModel.shared
     @State private var recenterRequest = 0
     @State private var showsProgress = false
     @State private var showsSettings = false

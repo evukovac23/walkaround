@@ -21,9 +21,14 @@ final class LocationTracker: NSObject, CLLocationManagerDelegate {
 
     /// Called on the main thread with every batch of accepted fixes while tracking.
     @ObservationIgnored var onLocations: (([CLLocation]) -> Void)?
+    /// Called on the main thread when tracking starts or stops.
+    @ObservationIgnored var onTrackingChange: (() -> Void)?
 
     @ObservationIgnored private let manager = CLLocationManager()
     @ObservationIgnored private var wantsToStart = false
+    /// Keeps "While Using" access for a walk started from a widget or
+    /// control while the app is in the background.
+    @ObservationIgnored private var backgroundSession: CLBackgroundActivitySession?
 
     override init() {
         super.init()
@@ -59,8 +64,10 @@ final class LocationTracker: NSObject, CLLocationManagerDelegate {
         wantsToStart = false
         manager.allowsBackgroundLocationUpdates = true
         manager.showsBackgroundLocationIndicator = true
+        backgroundSession = CLBackgroundActivitySession()
         manager.startUpdatingLocation()
         isTracking = true
+        onTrackingChange?()
     }
 
     func stopTracking() {
@@ -68,7 +75,10 @@ final class LocationTracker: NSObject, CLLocationManagerDelegate {
         guard isTracking else { return }
         manager.stopUpdatingLocation()
         manager.allowsBackgroundLocationUpdates = false
+        backgroundSession?.invalidate()
+        backgroundSession = nil
         isTracking = false
+        onTrackingChange?()
     }
 
     // MARK: - CLLocationManagerDelegate
