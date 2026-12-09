@@ -43,14 +43,14 @@ struct WalkProvider: TimelineProvider {
 }
 
 /// On the Home Screen: distance walked and a start/stop button.
-/// On the Lock Screen: only the start/stop button.
+/// On the Lock Screen: a shortcut that opens the app and shows whether a walk is on.
 struct WalkWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: WidgetState.widgetKind, provider: WalkProvider()) { entry in
             WalkWidgetView(entry: entry)
         }
         .configurationDisplayName("Walk")
-        .description("Start or stop a walk without opening the app.")
+        .description("See your progress and start or stop a walk.")
         .supportedFamilies([.systemSmall, .accessoryCircular])
     }
 }
@@ -63,16 +63,21 @@ struct WalkWidgetView: View {
     var body: some View {
         switch family {
         case .accessoryCircular:
-            Button(intent: SetWalkingIntent(value: !entry.isWalking)) {
-                ZStack {
-                    AccessoryWidgetBackground()
-                    Image(systemName: entry.isWalking ? "stop.fill" : "figure.walk")
-                        .font(.title2.weight(.semibold))
+            // iPhone Lock Screen widgets are not interactive: a tap always opens
+            // the app. Starting a walk without opening it is WalkControl's job.
+            ZStack {
+                AccessoryWidgetBackground()
+                VStack(spacing: 0) {
+                    Image(systemName: "figure.walk")
+                        .font(.title3.weight(.semibold))
+                    if entry.isWalking {
+                        Image(systemName: "record.circle")
+                            .font(.caption2)
+                    }
                 }
             }
-            .buttonStyle(.plain)
             .widgetAccentable()
-            .accessibilityLabel(entry.isWalking ? "Stop walk" : "Start walk")
+            .accessibilityLabel(entry.isWalking ? "Walkaround, walking" : "Open Walkaround")
             .containerBackground(.clear, for: .widget)
         default:
             homeScreen

@@ -74,10 +74,10 @@ Aplikacija za svaku GPS poziciju procijeni kako se krećeš: senzori pokreta (Co
 ### Widgeti
 
 - **Početni zaslon:** mali widget pokazuje koliko si ukupno prošao i koliko ulica si završio. Gumbom *Start walk* / *Stop* pokrećeš ili zaustavljaš šetnju.
-- **Zaključani zaslon:** okrugli widget je jedan gumb (figura koja hoda, a za vrijeme šetnje znak za stop).
-- **Kontrola (iOS 18):** prekidač *Walk* možeš staviti u Control Center ili na mjesto svjetiljke ili kamere na dnu zaključanog zaslona.
+- **Zaključani zaslon, prekidač (iOS 18):** kontrola *Walk* ide na mjesto svjetiljke ili kamere na dnu zaključanog zaslona, ili u Control Center. Dodir pokreće ili zaustavlja šetnju bez otvaranja aplikacije.
+- **Zaključani zaslon, widget:** okrugli widget ispod sata otvara aplikaciju i pokazuje je li šetnja u tijeku. Widgeti na zaključanom zaslonu iPhonea ne mogu imati gumbe (dodir uvijek otvara aplikaciju), zato je prekidač izveden kao kontrola.
 
-Šetnja se pokreće bez otvaranja aplikacije: iOS je pokrene u pozadini, a plava strelica u statusnoj traci pokazuje da se lokacija prati. To radi od iOS-a 18, jer se tek od tada dodir na widget ili kontrolu računa kao korištenje aplikacije, pa smije koristiti lokaciju i uz dopuštenje *While Using the App*. Na iOS-u 17 widget i dalje pokazuje napredak, ali je šetnju najsigurnije pokrenuti u aplikaciji.
+Iz widgeta na početnom zaslonu i iz kontrole šetnja se pokreće bez otvaranja aplikacije: iOS je pokrene u pozadini, a plava strelica u statusnoj traci pokazuje da se lokacija prati. To radi od iOS-a 18, jer se tek od tada dodir na widget ili kontrolu računa kao korištenje aplikacije, pa smije koristiti lokaciju i uz dopuštenje *While Using the App*. Na iOS-u 17 widget i dalje pokazuje napredak, ali je šetnju najsigurnije pokrenuti u aplikaciji.
 
 Widgeti i aplikacija dijele stanje preko App Groupa `group.com.evukovac.walkaround`. Ako potpisuješ svojim Teamom, promijeni ga u oba entitlementsa u `Config/` i u `Shared/WidgetState.swift`.
 
