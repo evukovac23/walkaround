@@ -43,6 +43,14 @@ final class AppModel {
     /// A sight just visited, shown briefly over the map.
     private(set) var justVisited: Sight?
     var errorMessage: String?
+    /// Streets drawn over on the map, waiting to be saved, as lines to draw.
+    private(set) var drawnLines: [[Coordinate]] = []
+    /// Changes whenever `drawnLines` changes.
+    private(set) var drawnVersion = 0
+    /// Length in meters of the streets drawn over.
+    private(set) var drawnLength = 0.0
+    /// Whether there is a drawn line to undo.
+    var hasDrawnLines: Bool { !drawnPaths.isEmpty }
 
     /// Whether streets ridden by bike count. Walking always counts.
     var countsCycling = UserDefaults.standard.bool(forKey: "countsCycling") {
@@ -68,6 +76,9 @@ final class AppModel {
     /// Positions of the current walk, kept in memory only so they can be
     /// matched again once the streets around them have been downloaded.
     @ObservationIgnored private var currentWalk: [WalkPoint] = []
+    /// Lines drawn on the map, with the tolerance each was drawn at.
+    @ObservationIgnored private var drawnPaths: [(path: [Coordinate], tolerance: Double)] = []
+    @ObservationIgnored private var drawnChunks: Set<Int> = []
 
     private struct WalkPoint {
         let coordinate: Coordinate
@@ -322,6 +333,61 @@ final class AppModel {
         try? progressStore.finishMigration(with: cells)
     }
 
+    // MARK: - Drawing walked streets
+
+    /// Adds a line drawn on the map over streets walked before the app was
+    /// installed or while it was not recording. Nothing is saved until
+    /// `saveDrawing()`.
+    /// - Parameter tolerance: how far from the line, in meters, a street
+    ///   may run, from how precise a finger is at the current zoom.
+    func addDrawnLine(_ path: [Coordinate], tolerance: Double) {
+        guard path.count >= 2 else { return }
+        drawnPaths.append((path, tolerance))
+        rematchDrawing()
+    }
+
+    func undoDrawnLine() {
+        guard !drawnPaths.isEmpty else { return }
+        drawnPaths.removeLast()
+        rematchDrawing()
+    }
+
+    func discardDrawing() {
+        drawnPaths = []
+        rematchDrawing()
+    }
+
+    /// Saves the streets drawn over as walked.
+    func saveDrawing() {
+        let chunks = drawnChunks
+        drawnPaths = []
+        rematchDrawing()
+        guard !chunks.isEmpty else { return }
+        let cells = matcher.markWalked(chunks)
+        do {
+            try progressStore.add(cells)
+            try saveCompletedStreets()
+        } catch {
+            errorMessage = "Could not save your progress: \(error.localizedDescription)"
+        }
+        walkedLines = matcher.walkedLines()
+        walkedVersion += 1
+        checkAwards()
+    }
+
+    /// Matches the drawn lines again, also after the streets or the walked
+    /// chunks changed, since chunk indices change with them.
+    private func rematchDrawing() {
+        var chunks = Set<Int>()
+        for (path, tolerance) in drawnPaths {
+            chunks.formUnion(matcher.chunks(alongDrawn: path, tolerance: tolerance))
+        }
+        drawnChunks = chunks
+        drawnLines = matcher.lines(for: chunks)
+        drawnLength = chunks.reduce(0) { $0 + matcher.chunks[$1].length }
+        drawnVersion += 1
+    }
+
     /// Forgets the walked parts of every street with this name, e.g. after
     /// GPS drift filled it in. Crossing streets keep their progress.
     func resetStreet(named name: String) {
@@ -348,6 +414,7 @@ final class AppModel {
         currentWalk = []
         matcher.resetTrack()
         matcher.rebuild(streets: streetStore.streets.values, walkedCells: progressStore.walkedCells)
+        rematchDrawing()
         walkedLines = matcher.walkedLines()
         walkedVersion += 1
     }
@@ -363,6 +430,7 @@ final class AppModel {
         currentWalk = []
         matcher.resetTrack()
         matcher.rebuild(streets: streetStore.streets.values, walkedCells: progressStore.walkedCells)
+        rematchDrawing()
         walkedLines = matcher.walkedLines()
         walkedVersion += 1
         visitedSightIDs = Set(progressStore.visitedSights.keys)
@@ -384,6 +452,7 @@ final class AppModel {
         sightsVersion += 1
         matcher.resetTrack()
         matcher.rebuild(streets: streetStore.streets.values, walkedCells: [])
+        rematchDrawing()
         walkedLines = []
         walkedVersion += 1
     }
@@ -397,6 +466,7 @@ final class AppModel {
             errorMessage = "Could not delete downloaded streets: \(error.localizedDescription)"
         }
         matcher.rebuild(streets: [], walkedCells: [])
+        rematchDrawing()
         neighbourhoodMap = NeighbourhoodMap()
         sights = []
         sightsVersion += 1
@@ -454,6 +524,7 @@ final class AppModel {
         sights = streetStore.sights
         sightsVersion += 1
         matcher.rebuild(streets: streetStore.streets.values, walkedCells: progressStore.walkedCells)
+        rematchDrawing()
         walkedLines = matcher.walkedLines()
         walkedVersion += 1
         rebuildNeighbourhoods()
