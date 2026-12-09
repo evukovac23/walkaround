@@ -63,8 +63,21 @@ struct MapView: UIViewRepresentable {
     var sightsVersion: Int
     /// Incremented by the parent to re-center the map on the user.
     var recenterRequest: Int
+    /// While true, one finger draws over streets and two fingers move the map.
+    var isDrawing = false
+    /// Streets drawn over, waiting to be saved.
+    var drawnLines: [[Coordinate]] = []
+    var drawnVersion = 0
+    /// Called with each finished line and how far from it, in meters, a
+    /// street may run at the current zoom.
+    var onDraw: ([Coordinate], Double) -> Void = { _, _ in }
 
     @Environment(\.colorScheme) private var colorScheme
+
+    /// Zoom level drawing switches to, so a finger is precise enough.
+    static let drawingZoom = 16.5
+    /// How far from the drawn line a street may run, in screen points.
+    static let drawingTolerancePoints = 14.0
 
     func makeCoordinator() -> Coordinator {
         Coordinator()
@@ -81,6 +94,13 @@ struct MapView: UIViewRepresentable {
         mapView.logoViewMargins = CGPoint(x: 16, y: 84)
         mapView.attributionButtonMargins = CGPoint(x: 16, y: 84)
         context.coordinator.lastRecenterRequest = recenterRequest
+
+        let draw = UIPanGestureRecognizer(target: context.coordinator,
+                                          action: #selector(Coordinator.handleDraw(_:)))
+        draw.maximumNumberOfTouches = 1
+        draw.isEnabled = false
+        mapView.addGestureRecognizer(draw)
+        context.coordinator.drawGesture = draw
         return mapView
     }
 
@@ -98,11 +118,81 @@ struct MapView: UIViewRepresentable {
         coordinator.setStreets(streets, version: streetsVersion)
         coordinator.setWalkedLines(walkedLines, version: walkedVersion)
         coordinator.setSights(sights, visited: visitedSightIDs, version: sightsVersion)
+        coordinator.setDrawnLines(drawnLines, version: drawnVersion)
+        coordinator.onDraw = onDraw
+        coordinator.setDrawing(isDrawing, in: mapView)
     }
 
     final class Coordinator: NSObject, MLNMapViewDelegate {
         var lastRecenterRequest = 0
         private var hasCenteredOnUser = false
+
+        var drawGesture: UIPanGestureRecognizer?
+        var onDraw: ([Coordinate], Double) -> Void = { _, _ in }
+        private var isDrawing = false
+        /// The map's own one-finger pans, made to need two fingers while drawing.
+        private var mapPans: [UIPanGestureRecognizer] = []
+        private var stroke: [CLLocationCoordinate2D] = []
+        private var lastStrokePoint: CGPoint?
+        private var strokeSource: MLNShapeSource?
+        private var drawnLines: [[Coordinate]] = []
+        private var drawnVersion = -1
+        private var drawnSource: MLNShapeSource?
+
+        func setDrawnLines(_ lines: [[Coordinate]], version: Int) {
+            guard version != drawnVersion else { return }
+            drawnLines = lines
+            drawnVersion = version
+            drawnSource?.shape = MapShapes.polylines(lines)
+        }
+
+        func setDrawing(_ drawing: Bool, in mapView: MLNMapView) {
+            guard drawing != isDrawing else { return }
+            isDrawing = drawing
+            drawGesture?.isEnabled = drawing
+            if drawing {
+                mapPans = (mapView.gestureRecognizers ?? []).compactMap { $0 as? UIPanGestureRecognizer }
+                    .filter { $0 !== drawGesture && $0.minimumNumberOfTouches == 1 }
+                mapPans.forEach { $0.minimumNumberOfTouches = 2 }
+                // Following the user would move the map away under the finger.
+                mapView.userTrackingMode = .none
+                if mapView.zoomLevel < MapView.drawingZoom - 0.5 {
+                    mapView.setZoomLevel(MapView.drawingZoom, animated: true)
+                }
+            } else {
+                mapPans.forEach { $0.minimumNumberOfTouches = 1 }
+                mapPans = []
+                stroke = []
+                strokeSource?.shape = MapShapes.polylines([])
+            }
+        }
+
+        @objc func handleDraw(_ gesture: UIPanGestureRecognizer) {
+            guard let mapView = gesture.view as? MLNMapView else { return }
+            let point = gesture.location(in: mapView)
+            switch gesture.state {
+            case .began:
+                // The pan starts after the finger moved a little; start where it touched down.
+                let start = CGPoint(x: point.x - gesture.translation(in: mapView).x,
+                                    y: point.y - gesture.translation(in: mapView).y)
+                stroke = [mapView.convert(start, toCoordinateFrom: mapView),
+                          mapView.convert(point, toCoordinateFrom: mapView)]
+                lastStrokePoint = point
+            case .changed:
+                if let last = lastStrokePoint, hypot(point.x - last.x, point.y - last.y) < 3 { return }
+                stroke.append(mapView.convert(point, toCoordinateFrom: mapView))
+                lastStrokePoint = point
+            case .ended:
+                let path = stroke.map { Coordinate(lat: $0.latitude, lon: $0.longitude) }
+                let metersPerPoint = mapView.metersPerPoint(atLatitude: mapView.centerCoordinate.latitude)
+                onDraw(path, MapView.drawingTolerancePoints * metersPerPoint)
+                stroke = []
+            default:
+                stroke = []
+            }
+            strokeSource?.shape = MapShapes.polylines(
+                [stroke.map { Coordinate(lat: $0.latitude, lon: $0.longitude) }])
+        }
 
         private var streets: [Street] = []
         private var streetsVersion = -1
@@ -183,7 +273,35 @@ struct MapView: UIViewRepresentable {
             walkedLayer.lineJoin = NSExpression(forConstantValue: "round")
             MapShapes.insertBelowLabels(walkedLayer, in: style)
 
+            addDrawingLayers(to: style)
             addSightLayers(to: style, isDark: isDark)
+        }
+
+        /// Streets drawn over in blue until saved, and the finger's line.
+        private func addDrawingLayers(to style: MLNStyle) {
+            let drawn = MLNShapeSource(identifier: "walkaround-drawn",
+                                       shape: MapShapes.polylines(drawnLines), options: nil)
+            style.addSource(drawn)
+            drawnSource = drawn
+            let drawnLayer = MLNLineStyleLayer(identifier: "walkaround-drawn", source: drawn)
+            drawnLayer.lineColor = NSExpression(forConstantValue: UIColor.systemBlue)
+            drawnLayer.lineOpacity = NSExpression(forConstantValue: 0.9)
+            drawnLayer.lineWidth = MapShapes.widthByZoom(scale: 1.4)
+            drawnLayer.lineCap = NSExpression(forConstantValue: "round")
+            drawnLayer.lineJoin = NSExpression(forConstantValue: "round")
+            MapShapes.insertBelowLabels(drawnLayer, in: style)
+
+            let stroke = MLNShapeSource(identifier: "walkaround-stroke",
+                                        shape: MapShapes.polylines([]), options: nil)
+            style.addSource(stroke)
+            strokeSource = stroke
+            let strokeLayer = MLNLineStyleLayer(identifier: "walkaround-stroke", source: stroke)
+            strokeLayer.lineColor = NSExpression(forConstantValue: UIColor.systemBlue)
+            strokeLayer.lineOpacity = NSExpression(forConstantValue: 0.35)
+            strokeLayer.lineWidth = NSExpression(forConstantValue: MapView.drawingTolerancePoints * 2)
+            strokeLayer.lineCap = NSExpression(forConstantValue: "round")
+            strokeLayer.lineJoin = NSExpression(forConstantValue: "round")
+            style.addLayer(strokeLayer)
         }
 
         /// Sights as orange dots, green once visited, named when zoomed in.

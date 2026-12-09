@@ -160,6 +160,55 @@ final class StreetMatcher {
         return walked
     }
 
+    /// Chunks not walked yet that a line drawn on the map runs along: both
+    /// ends and the middle lie within `tolerance` meters of the line (at
+    /// most `matchDistance`), and the chunk points the way the line goes,
+    /// so streets crossing the line are left alone.
+    func chunks(alongDrawn path: [Coordinate], tolerance: Double) -> Set<Int> {
+        guard path.count >= 2 else { return [] }
+        let tolerance = min(tolerance, Self.matchDistance)
+        var candidates = Set<Int>()
+        for (a, b) in zip(path, path.dropFirst()) {
+            let steps = max(1, Int(Geo.distance(a, b) / Self.sampleSpacing))
+            for step in 0...steps {
+                let sample = Geo.interpolate(a, b, Double(step) / Double(steps))
+                candidates.formUnion(grid[Self.cell(for: sample)] ?? [])
+            }
+        }
+        let minCosine = cos(Self.maxHeadingDifference * .pi / 180)
+        var result = Set<Int>()
+        for i in candidates where !walkedChunks.contains(i) {
+            let chunk = chunks[i]
+            let middle = Geo.interpolate(chunk.start, chunk.end, 0.5)
+            let (segment, distance) = Self.nearestSegment(to: middle, in: path)
+            guard distance <= tolerance,
+                  Self.nearestSegment(to: chunk.start, in: path).distance <= tolerance,
+                  Self.nearestSegment(to: chunk.end, in: path).distance <= tolerance
+            else { continue }
+            // A finger wobbles, so the line's direction is taken over a few points.
+            let from = path[max(0, segment - 3)]
+            let to = path[min(path.count - 1, segment + 4)]
+            let heading = Self.vector(from: from, to: to)
+            let direction = Self.vector(from: chunk.start, to: chunk.end)
+            let dot = heading.x * direction.x + heading.y * direction.y
+            let lengths = (heading.x * heading.x + heading.y * heading.y).squareRoot()
+                * (direction.x * direction.x + direction.y * direction.y).squareRoot()
+            guard lengths > 0, abs(dot) / lengths >= minCosine else { continue }
+            result.insert(i)
+        }
+        return result
+    }
+
+    /// Index of the segment of `path` closest to `point`, and its distance in meters.
+    private static func nearestSegment(to point: Coordinate, in path: [Coordinate]) -> (index: Int, distance: Double) {
+        var best = (index: 0, distance: Double.infinity)
+        for i in 0..<(path.count - 1) {
+            let distance = Geo.distance(from: point, toSegment: path[i], path[i + 1])
+            if distance < best.distance { best = (i, distance) }
+        }
+        return best
+    }
+
     /// Ids of the streets with a chunk within `distance` meters of `point`.
     private func streets(near point: Coordinate, within distance: Double) -> Set<Int64> {
         var result = Set<Int64>()
@@ -175,11 +224,17 @@ final class StreetMatcher {
 
     /// Joins consecutive walked chunks of each street into polylines for drawing.
     func walkedLines() -> [[Coordinate]] {
+        lines(for: walkedChunks)
+    }
+
+    /// Joins consecutive chunks of each street among `chunkSet` into polylines.
+    func lines(for chunkSet: Set<Int>) -> [[Coordinate]] {
+        guard !chunkSet.isEmpty else { return [] }
         var lines: [[Coordinate]] = []
         for indices in chunkIndicesByStreet.values {
             var current: [Coordinate] = []
             for index in indices {
-                if walkedChunks.contains(index) {
+                if chunkSet.contains(index) {
                     if current.isEmpty { current.append(chunks[index].start) }
                     current.append(chunks[index].end)
                 } else if !current.isEmpty {

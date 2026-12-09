@@ -19,7 +19,7 @@
 - Korisnik u svakom trenutku može obrisati sve svoje podatke.
 - U postavkama se napredak može **ručno izvesti** u datoteku (npr. u Files ili iCloud Drive) i kasnije **uvesti** natrag, pa preživi i brisanje aplikacije. Ništa se ne sprema niti šalje automatski; uvoz samo dodaje, ništa ne briše.
 - Napredak pojedine ulice briše se povlačenjem ulijevo u statistici (npr. kad je GPS krivo popunio ulicu).
-- Ulica koju si već prošao (npr. prije instalacije aplikacije) popunjava se povlačenjem udesno u statistici, bez da ideš tamo ponovo. Popuni se cijela ulica tog imena, a poprečne ulice ostaju kakve jesu.
+- Ulice koje si već prošao (npr. prije instalacije aplikacije) možeš **nacrtati prstom na karti**, bez da ideš tamo ponovo: gumb s olovkom, pa jednim prstom povlačiš po ulicama, a s dva prsta pomičeš kartu. Popune se dijelovi ulica uz liniju koji idu u njenom smjeru (poprečne ulice ne), prvo plavo dok ne spremiš. Zadnju liniju možeš poništiti, a sve odustati.
 - **Sama GPS ruta se ne sprema** — pamti se samo koji su dijelovi ulica prijeđeni.
 
 Aplikacija se spaja na internet samo zbog javnih, otvorenih podataka o karti, i to na jedan jedini servis:
