@@ -113,7 +113,18 @@ final class AppModel {
                 self?.handle(locations)
             }
         }
+        tracker.onTrackingChange = { [weak self] in
+            MainActor.assumeIsolated {
+                self?.publishWidgetState()
+            }
+        }
+        // A walk does not outlive the app, whatever the widgets last showed.
+        publishWidgetState()
     }
+
+    /// The one model of the app. Widgets and controls start walks through
+    /// it even when the app was launched in the background, with no window.
+    static let shared = AppModel()
 
     // MARK: - Walks
 
@@ -129,6 +140,25 @@ final class AppModel {
             motion.requestPermission()
             tracker.startTracking()
         }
+        publishWidgetState()
+    }
+
+    /// Starts or stops a walk, e.g. from a widget or control.
+    func setWalking(_ walking: Bool) {
+        if walking != tracker.isTracking {
+            toggleWalk()
+        } else {
+            publishWidgetState()
+        }
+    }
+
+    /// Tells the widgets whether a walk is on and how far the user has walked.
+    func publishWidgetState() {
+        WidgetState.isWalking = tracker.isTracking
+        let summary = progressSummary()
+        WidgetState.walkedMeters = summary.walkedLength
+        WidgetState.completedStreets = summary.completedCount
+        WidgetState.reload()
     }
 
     func counts(_ mode: TravelMode) -> Bool {
@@ -372,6 +402,7 @@ final class AppModel {
         }
         walkedLines = matcher.walkedLines()
         walkedVersion += 1
+        publishWidgetState()
         checkAwards()
     }
 
@@ -417,6 +448,7 @@ final class AppModel {
         rematchDrawing()
         walkedLines = matcher.walkedLines()
         walkedVersion += 1
+        publishWidgetState()
     }
 
     /// The walked streets as a file to keep outside the app.
@@ -433,6 +465,7 @@ final class AppModel {
         rematchDrawing()
         walkedLines = matcher.walkedLines()
         walkedVersion += 1
+        publishWidgetState()
         visitedSightIDs = Set(progressStore.visitedSights.keys)
         sightsVersion += 1
         // Awards already earned come with the file, so none pop up again.
@@ -455,6 +488,7 @@ final class AppModel {
         rematchDrawing()
         walkedLines = []
         walkedVersion += 1
+        publishWidgetState()
     }
 
     /// Removes everything the app has stored on this device.

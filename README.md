@@ -71,6 +71,16 @@ Iz sloja `poi` istih tileova aplikacija čita znamenitosti: dvorce i palače, mu
 
 Aplikacija za svaku GPS poziciju procijeni kako se krećeš: senzori pokreta (Core Motion) kažu hodaš li, voziš li bicikl ili si u autu, a brzina to potvrđuje (iznad ~43 km/h je uvijek vožnja). Ako senzori nisu sigurni, odlučuje sama brzina. Hodanje i trčanje uvijek se broje, a bicikl i auto imaju svaki svoj prekidač u postavkama (*Also count streets when*). Podaci o pokretu čitaju se samo na uređaju i nikamo se ne šalju.
 
+### Widgeti
+
+- **Početni zaslon:** mali widget pokazuje koliko si ukupno prošao i koliko ulica si završio. Gumbom *Start walk* / *Stop* pokrećeš ili zaustavljaš šetnju.
+- **Zaključani zaslon:** okrugli widget je jedan gumb (figura koja hoda, a za vrijeme šetnje znak za stop).
+- **Kontrola (iOS 18):** prekidač *Walk* možeš staviti u Control Center ili na mjesto svjetiljke ili kamere na dnu zaključanog zaslona.
+
+Šetnja se pokreće bez otvaranja aplikacije: iOS je pokrene u pozadini, a plava strelica u statusnoj traci pokazuje da se lokacija prati. To radi od iOS-a 18, jer se tek od tada dodir na widget ili kontrolu računa kao korištenje aplikacije, pa smije koristiti lokaciju i uz dopuštenje *While Using the App*. Na iOS-u 17 widget i dalje pokazuje napredak, ali je šetnju najsigurnije pokrenuti u aplikaciji.
+
+Widgeti i aplikacija dijele stanje preko App Groupa `group.com.evukovac.walkaround`. Ako potpisuješ svojim Teamom, promijeni ga u oba entitlementsa u `Config/` i u `Shared/WidgetState.swift`.
+
 ## Platforma
 
 - iPhone, iOS 17+
@@ -84,7 +94,7 @@ Aplikacija za svaku GPS poziciju procijeni kako se krećeš: senzori pokreta (Co
 
 1. Instaliraj [Xcode](https://apps.apple.com/app/xcode/id497799835) 16 ili noviji.
 2. Otvori `Walkaround.xcodeproj`. Xcode sam preuzme MapLibre paket.
-3. U postavkama targeta *Walkaround → Signing & Capabilities* odaberi svoj Team (dovoljan je besplatni Apple ID).
+3. U postavkama targeta *Walkaround* i *WalkaroundWidgets → Signing & Capabilities* odaberi svoj Team (dovoljan je besplatni Apple ID).
 4. Spoji iPhone i pokreni aplikaciju (⌘R).
 
 Struktura koda:
@@ -100,6 +110,8 @@ Walkaround/
   Location/TravelMode.swift                hodanje, bicikl ili auto (Core Motion + brzina)
   Map/MapView.swift                        MapLibre karta i slojevi ulica
   Streets/                                 geometrija, vektorski tileovi, uparivanje, pohrana
+Shared/                                    stanje i intent za pokretanje šetnje (aplikacija + widgeti)
+WalkaroundWidgets/                         widgeti za početni i zaključani zaslon, kontrola
 ```
 
 ## Status
