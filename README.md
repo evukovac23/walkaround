@@ -112,6 +112,18 @@ Walkaround/
   Streets/                                 geometrija, vektorski tileovi, uparivanje, pohrana
 Shared/                                    stanje i intent za pokretanje šetnje (aplikacija + widgeti)
 WalkaroundWidgets/                         widgeti za početni i zaključani zaslon, kontrola
+WalkaroundTests/                           unit testovi (Swift Testing)
+docs/REQUIREMENTS.md                       funkcionalni zahtjevi
+```
+
+## Zahtjevi i testovi
+
+Sve što aplikacija radi popisano je u [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md), s oznakama (npr. `FR-3.2`). Testovi u `WalkaroundTests/` nose iste oznake u imenima, a uz svaki zahtjev piše koji ga test pokriva ili da se provjerava ručno na uređaju.
+
+Testovi se pokreću u Xcodeu s ⌘U ili iz terminala:
+
+```
+xcodebuild test -project Walkaround.xcodeproj -scheme Walkaround -destination 'platform=iOS Simulator,name=iPhone 17'
 ```
 
 ## Status
