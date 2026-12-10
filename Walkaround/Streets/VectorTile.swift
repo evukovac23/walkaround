@@ -113,7 +113,11 @@ enum VectorTile {
                 var valueReader = ProtobufReader(data: try reader.lengthDelimited())
                 values.append(try decodeValue(&valueReader))
             case (5, 0):
-                extent = Int(try reader.varint())
+                // A zero or absurd extent would turn every point into NaN or infinity.
+                guard let value = Int(exactly: try reader.varint()), (1...1 << 24).contains(value) else {
+                    throw DecodingError.malformed
+                }
+                extent = value
             default:
                 try reader.skip(wireType: wireType)
             }
@@ -281,8 +285,10 @@ private struct ProtobufReader {
     }
 
     mutating func lengthDelimited() throws -> Data {
-        let length = Int(try varint())
-        guard length >= 0, position + length <= bytes.count else { throw VectorTile.DecodingError.truncated }
+        // A damaged tile may claim more bytes than Int holds or than are left.
+        guard let length = Int(exactly: try varint()), length <= bytes.count - position else {
+            throw VectorTile.DecodingError.truncated
+        }
         defer { position += length }
         return Data(bytes[position..<position + length])
     }
@@ -299,9 +305,9 @@ private struct ProtobufReader {
     mutating func skip(wireType: Int) throws {
         switch wireType {
         case 0: _ = try varint()
-        case 1: position += 8
+        case 1: _ = try fixed64()
         case 2: _ = try lengthDelimited()
-        case 5: position += 4
+        case 5: _ = try fixed32()
         default: throw VectorTile.DecodingError.malformed
         }
         guard position <= bytes.count else { throw VectorTile.DecodingError.truncated }
